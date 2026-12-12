@@ -201,8 +201,14 @@ export function Access({
   if (identity.mode === "loading")
     return <div className="loading">{brand}</div>;
   const setup = identity.mode === "setup";
-  if (!setup && identity.mode !== "error" && !gate)
-    return <Courtyard brand={brand} onEnterStudy={() => showGate(true)} />;
+  if (identity.mode !== "error" && !gate)
+    return (
+      <Courtyard
+        brand={brand}
+        authMode={identity.mode}
+        onEnterStudy={() => showGate(true)}
+      />
+    );
   return (
     <div className="access">
       <div className="access-card">
@@ -215,7 +221,7 @@ export function Access({
           </div>
         </div>
         <section className="access-body" aria-labelledby="access-title">
-          {!setup && identity.mode !== "error" && (
+          {identity.mode !== "error" && (
             <button
               type="button"
               className="link access-back"
