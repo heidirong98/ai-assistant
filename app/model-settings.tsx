@@ -46,7 +46,12 @@ function presetFor(baseUrl: string) {
   );
 }
 type Job = "test" | "save" | "clear" | "disable";
-type Result = { text: string; error?: boolean };
+type Result = {
+  text: string;
+  error?: boolean;
+  verification?: string;
+  connected?: boolean;
+};
 export function ModelSettings({
   info,
   changed,
@@ -65,6 +70,17 @@ export function ModelSettings({
   const active = info.enabled;
   const unchanged = active && model.trim() === info.model && canReuse && !key;
   const ready = !!(model.trim() && baseUrl.trim() && (key.trim() || canReuse));
+  const verified = result?.verification;
+  const connected = unchanged && result?.connected;
+  const badge = connected
+    ? "连接成功"
+    : unchanged && result?.error
+      ? "测试失败"
+      : active
+        ? "已配置"
+        : info.hasKey
+          ? "已停用"
+          : "本地引导";
   function pick(i: number) {
     if (index === i) return;
     select(i);
@@ -89,42 +105,63 @@ export function ModelSettings({
     start(action);
     report(null);
     try {
-      const fields =
-        action === "test" || action === "save" ? { baseUrl, model, key } : {};
-      const res = await fetch("/api/model", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, version: info.version, ...fields }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        report({
-          text: data.error || "无法更新配置，请稍后重试。",
-          error: true,
+      async function submit(operation: Job, verification?: string) {
+        const fields =
+          operation === "test" || operation === "save"
+            ? { baseUrl, model, key }
+            : {};
+        const res = await fetch("/api/model", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: operation,
+            version: info.version,
+            ...fields,
+            verification,
+          }),
         });
-        return;
+        const data = await res.json();
+        if (!res.ok) {
+          report({
+            text: data.error || "无法更新配置，请稍后重试。",
+            error: true,
+          });
+          return null;
+        }
+        return data;
       }
-      if (action === "test") {
-        report({
-          text:
-            "连接成功 · " +
-            data.elapsedMs +
-            " ms" +
-            (unchanged
-              ? "，已收到模型回复。"
-              : "。测试不会保存配置，点击“保存并启用”后生效。"),
-        });
-      } else {
-        const next: ModelInfo = data;
+      let verification = verified;
+      if (action === "test" || (action === "save" && !verified)) {
+        const probe = await submit("test");
+        if (!probe) return;
+        verification = probe.verification;
+        if (action === "test") {
+          report({
+            connected: true,
+            verification,
+            text:
+              "连接成功 · " +
+              probe.elapsedMs +
+              " ms" +
+              (unchanged
+                ? "，已收到模型回复。"
+                : "。点击“保存并启用”后生效，无需重复测试。"),
+          });
+          return;
+        }
+      }
+      const next: ModelInfo | null = await submit(action, verification);
+      if (next) {
         changed(next);
         setBase(next.baseUrl);
         setModel(next.model);
         setKey("");
         select(presetFor(next.baseUrl));
         report({
+          connected: action === "save",
           text:
             action === "save"
-              ? "已启用 " + next.model + "，下一次提问即时生效。"
+              ? "连接成功，已启用 " + next.model + "。"
               : action === "disable"
                 ? "已切换到本地引导，配置已保留。"
                 : next.enabled
@@ -141,6 +178,24 @@ export function ModelSettings({
       start(null);
     }
   }
+  if (info.managed) {
+    return (
+      <section className="box model-panel" aria-labelledby="model-title">
+        <h2 id="model-title">
+          <PlugZap />
+          模型接入
+        </h2>
+        <div className="model-current">
+          {active
+            ? "服务端已配置 " + info.model
+            : "服务端未配置可用模型，当前使用本地引导。"}
+        </div>
+        <p className="model-help">
+          模型由服务端统一管理。如需更换模型或更新密钥，请修改服务器环境变量。
+        </p>
+      </section>
+    );
+  }
   return (
     <section className="box model-panel" aria-labelledby="model-title">
       <div className="row spread">
@@ -148,8 +203,8 @@ export function ModelSettings({
           <PlugZap />
           模型接入
         </h2>
-        <span className={"model-state " + (active ? "on" : "")}>
-          {active ? "已启用" : info.hasKey ? "已停用" : "本地引导"}
+        <span className={"model-state " + (connected ? "on" : "")}>
+          {badge}
         </span>
       </div>
       <div className="model-current">
@@ -204,6 +259,16 @@ export function ModelSettings({
         {provider.link && (
           <a href={provider.link} target="_blank" rel="noreferrer">
             官方文档
+            <ArrowUpRight size={14} />
+          </a>
+        )}
+        {provider.name === "DeepSeek" && (
+          <a
+            href="https://platform.deepseek.com/api_keys"
+            target="_blank"
+            rel="noreferrer"
+          >
+            管理 API Key
             <ArrowUpRight size={14} />
           </a>
         )}
@@ -277,7 +342,7 @@ export function ModelSettings({
         </label>
       </div>
       <p className="model-help">
-        密钥以明文保存在本机受限文件中，不随笔记导出。测试会发送一条简短请求，服务商可能按用量收费。
+        测试会发送一条简短请求，可能产生费用。只有测试通过才会保存新配置。密钥以明文保存在本机受限文件中，不随笔记导出。
       </p>
       {result && (
         <div
@@ -308,7 +373,11 @@ export function ModelSettings({
           disabled={!!job || unchanged || !ready}
           onClick={() => run("save")}
         >
-          {job === "save" ? "保存中…" : "保存并启用"}
+          {job === "save"
+            ? "正在启用…"
+            : verified
+              ? "保存并启用"
+              : "测试并启用"}
         </button>
         {(info.source === "file" || info.source === "invalid") && (
           <button

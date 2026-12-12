@@ -10,6 +10,7 @@ import {
 import { dirname } from "node:path";
 
 export type ModelInfo = {
+  managed: boolean;
   source: "none" | "file" | "env" | "invalid";
   model: string;
   baseUrl: string;
@@ -105,9 +106,15 @@ export function modelStore(
   file = process.env.ZHIXING_MODEL_FILE || ".zhixing/model.json",
   env: Partial<NodeJS.ProcessEnv> = process.env,
 ) {
+  const managed = env.ZHIXING_MODEL_MODE === "env";
+  function requireEditable() {
+    if (managed)
+      throw new ModelError("模型由服务端管理，网页无法更改配置。", 403);
+  }
   function read(): Snapshot {
     const defaults = envConnection(env);
     const empty: ModelInfo = {
+      managed,
       source: "none",
       model: "",
       baseUrl: "",
@@ -116,6 +123,27 @@ export function modelStore(
       version: "none",
       envAvailable: !!defaults,
     };
+    function environment(): Snapshot {
+      if (!defaults) return { info: empty, key: "", useEnvKey: false };
+      const { baseUrl, model, key } = defaults;
+      const version = createHash("sha256")
+        .update(JSON.stringify([baseUrl, model]))
+        .digest("hex");
+      return {
+        info: {
+          ...empty,
+          source: "env",
+          version,
+          baseUrl,
+          model,
+          enabled: true,
+          hasKey: true,
+        },
+        key,
+        useEnvKey: true,
+      };
+    }
+    if (managed) return environment();
     try {
       const entry = JSON.parse(readFileSync(file, "utf8"));
       const baseUrl = normalizeBase(entry.baseUrl),
@@ -151,24 +179,7 @@ export function modelStore(
           key: "",
           useEnvKey: false,
         };
-      if (!defaults) return { info: empty, key: "", useEnvKey: false };
-      const { baseUrl, model, key } = defaults;
-      const version = createHash("sha256")
-        .update(JSON.stringify([baseUrl, model]))
-        .digest("hex");
-      return {
-        info: {
-          ...empty,
-          source: "env",
-          version,
-          baseUrl,
-          model,
-          enabled: true,
-          hasKey: true,
-        },
-        key,
-        useEnvKey: true,
-      };
+      return environment();
     }
   }
   function current(version: unknown) {
@@ -192,6 +203,7 @@ export function modelStore(
     return { baseUrl, model, key, useEnvKey: !provided && s.useEnvKey };
   }
   function update(data: RequestData) {
+    requireEditable();
     const s = current(data.version);
     if (data.action === "clear") {
       rmSync(file, { force: true });
@@ -231,6 +243,7 @@ export function modelStore(
         : null;
     },
     candidate(data: RequestData): Connection {
+      requireEditable();
       const { baseUrl, model, key } = resolve(data, current(data.version));
       return { baseUrl, model, key };
     },
@@ -240,8 +253,8 @@ export function modelStore(
 
 const messagesByStatus: Record<number, string> = {
   400: "服务商拒绝了请求，请核对模型 ID 和 Chat Completions 兼容性。",
-  401: "API 密钥无效，请重新填写并检查服务地址。",
-  402: "服务商提示余额不足，请检查账户额度。",
+  401: "认证失败（401）。请从所选服务商复制完整的 API 密钥，核对服务地址后重试。",
+  402: "账户余额不足（402）。请在服务商控制台检查可用余额。",
   403: "服务商拒绝访问，请检查密钥权限、地区和模型授权。",
   404: "未找到接口或模型，请确认 API 地址与模型 ID。",
   429: "请求频率过高或额度不足，请稍后重试并检查用量。",

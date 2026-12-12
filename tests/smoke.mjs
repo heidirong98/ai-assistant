@@ -14,6 +14,11 @@ const provider = createServer(async (req, res) => {
   let body = "";
   for await (const part of req) body += part;
   calls.push({ path: req.url, auth: req.headers.authorization, body });
+  if (req.headers.authorization === "Bearer rejected-test-key") {
+    res.writeHead(401, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "rejected-test-key" } }));
+    return;
+  }
   res.writeHead(200, { "Content-Type": "application/json" });
   res.end(
     JSON.stringify({
@@ -29,6 +34,7 @@ const child = spawn(
       ...process.env,
       ZHIXING_DB: join(temp, "check.db"),
       ZHIXING_MODEL_FILE: join(temp, "model.json"),
+      ZHIXING_MODEL_MODE: "",
       AI_MODEL: "",
       AI_KEY: "",
       AI_BASE_URL: "",
@@ -149,7 +155,19 @@ try {
   );
   assert.deepEqual(await request("model"), initial);
 
-  const saved = await request("model", post({ ...test, action: "save" }));
+  const save = { ...test, action: "save" };
+  await request("model", post(save), 400);
+  assert.equal(typeof probe.verification, "string");
+  const verified = { ...save, verification: probe.verification };
+  for (const edit of [
+    { model: "other-model" },
+    { baseUrl: config.baseUrl + "/other" },
+    { key: "rejected-test-key" },
+  ]) {
+    await request("model", post({ ...verified, ...edit }), 400);
+  }
+  assert.deepEqual(await request("model"), initial);
+  const saved = await request("model", post(verified));
   assert.equal(saved.source, "file");
   assert.equal(saved.enabled, true);
   assert.equal(saved.model, config.model);
@@ -158,6 +176,7 @@ try {
   assert.deepEqual(await request("model"), saved);
   assert.equal((await request("state")).online, true);
   assert.equal(calls.length, 1, "save must not send a second probe");
+  await request("model", post(verified), 409);
   await chat(initial.version, 409);
   await request(
     "model",
@@ -186,6 +205,20 @@ try {
     assert.ok(!call.body.includes(key));
   }
 
+  const failed = await fetch(
+    base + "/api/model",
+    post({
+      ...test,
+      key: "rejected-test-key",
+      version: saved.version,
+    }),
+  );
+  assert.equal(failed.status, 502);
+  const failure = await failed.text();
+  assert.match(failure, /401/);
+  assert.doesNotMatch(failure, /rejected-test-key|verification/);
+  assert.deepEqual(await request("model"), saved);
+  assert.equal(calls.length, 3);
   const disabled = await request(
     "model",
     post({ action: "disable", version: saved.version }),
@@ -193,7 +226,7 @@ try {
   assert.equal(disabled.enabled, false);
   assert.equal((await request("state")).online, false);
   assert.match((await chat(disabled.version)).by, /本地引导/);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   const cleared = await request(
     "model",
     post({ action: "clear", version: disabled.version }),
@@ -202,7 +235,7 @@ try {
   assert.equal(cleared.enabled, false);
   assert.deepEqual(await request("model"), cleared);
   console.log(
-    "PASS: isolated store, origin, revision, local chat, model probe, save, chat, disable, clear",
+    "PASS: isolated store, origin, revision, local chat, model probe, verified save, chat, 401, disable, clear",
   );
 } finally {
   child.kill("SIGTERM");

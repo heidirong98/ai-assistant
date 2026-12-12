@@ -39,16 +39,20 @@ flowchart LR
 | [GET /api/state](../app/api/state/route.ts) | 返回 state、online 与 modelConfig，online 表示已启用模型 | 本地服务不可用时提示重新加载 |
 | [PUT /api/state](../app/api/state/route.ts) | 提交带 rev 的完整工作区，成功返回 204，版本加一 | 400 表示结构无效，409 表示版本落后，先保留草稿再刷新 |
 | [GET /api/model](../app/api/model/route.ts) | 读取配置来源、地址、模型、启用状态、版本及密钥是否存在，不返回密钥 | 文件无法解析时返回 invalid 并停用模型 |
-| [POST /api/model](../app/api/model/route.ts) | 必须提供同源 Origin、version 和 action。支持 test、save、disable、clear。测试与保存接收 baseUrl、model 和可选的 key | 400 表示配置无效，409 表示版本落后，500 表示配置读写失败 |
+| [POST /api/model](../app/api/model/route.ts) | 必须提供同源 Origin、version 和 action。支持 test、save、disable、clear。测试与保存接收 baseUrl、model 和可选的 key。save 还需提供测试返回的 verification | 400 表示配置或验证凭据无效，403 表示禁止修改，409 表示版本落后，500 表示读写失败，502 和 504 分别表示模型服务失败和超时 |
 | [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material 和可选的 modelVersion，返回 by 和 answer | 400 表示参数无效，409 表示模型设置已变更，502 表示模型调用失败，504 表示超时 |
 
 来源或写入类型检查未通过会返回 403。助手的单次请求不携带整份工作区。提问后，前端将结果与历史合并，再通过状态接口保存，最多保留最近 80 次。
 
 ## 模型调用与密钥
 
-测试连接仅发送固定短句，成功时返回 ok 和 elapsedMs。对话请求包含角色、时间建议、问题和关联文章。服务端把地址规范为根路径后追加 `/chat/completions`，采用非流式请求，禁用重定向，超时为 45 秒。只有本机回环地址允许 HTTP。页面随操作提交配置版本，旧页面遇到冲突须先刷新，避免误发到新地址。
+测试连接仅发送固定短句，成功时返回 ok、elapsedMs 和 verification。服务端用进程内随机密钥对配置版本、规范化地址、模型和密钥计算 HMAC。保存前校验同一组参数，避免保存未经验证的修改，保存本身不重复调用模型。页面刷新或单实例服务重启后，尚未保存的改动需要重新测试。
+
+对话请求包含角色、时间建议、问题和关联文章。服务端把地址规范为根路径后追加 `/chat/completions`，采用非流式请求，禁用重定向，超时为 45 秒。只有本机回环地址允许 HTTP。页面随操作提交配置版本，旧页面遇到冲突须先刷新，避免误发到新地址。
 
 模型配置独立于工作区。默认路径为 `.zhixing/model.json`，可通过 `ZHIXING_MODEL_FILE` 覆盖。网页保存时以 `0600` 权限写入临时文件，再原子替换。密钥为明文，地址改变后不能沿用。默认目录已被 Git 忽略，自定义路径应放在仓库外。文件缺失时才使用 `AI_BASE_URL`、`AI_MODEL` 和 `AI_KEY`。沿用环境密钥时文件只记录引用标记。停用保留配置，清除会恢复有效的环境配置。
+
+设置 `ZHIXING_MODEL_MODE=env` 后，`modelConfig.managed` 为真。此模式只读服务端环境变量，网页不显示编辑表单，接口拒绝网页修改和自选地址测试。缺少有效的环境配置时使用本地引导，不读取旧配置文件。服务仍限制为本机访问。
 
 ## 持久化与迁移
 

@@ -109,9 +109,40 @@ test("保留旧的环境配置，停用不复制环境密钥，清除后可恢�
   assert.equal(store.active(), null);
   assert.equal(store.info().enabled, false);
 });
+test("服务端托管模型时只使用环境变量，忽略已有网页配置且拒绝网页写入和自选地址测试", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "zhixing-managed-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "model.json");
+  const local = modelStore(path, {});
+  const original = local.update({
+    ...example,
+    version: "none",
+    action: "save",
+  });
+  const env = {
+    ZHIXING_MODEL_MODE: "env",
+    AI_BASE_URL: "https://cloud.example/v1",
+    AI_KEY: "test-only-server-secret",
+    AI_MODEL: "server-model",
+  };
+  const server = modelStore(path, env);
+  const info = server.info();
+  assert.equal(info.source, "env");
+  assert.equal(server.active(info.version)?.model, env.AI_MODEL);
+  assert.ok(!JSON.stringify(info).includes(env.AI_KEY));
+  const data = { ...example, version: info.version };
+  assert.throws(() => server.candidate(data), /服务端/);
+  for (const action of ["clear", "disable", "save"]) {
+    assert.throws(() => server.update({ ...data, action }), /服务端/);
+  }
+  const missing = modelStore(path, { ...env, AI_KEY: "" });
+  assert.equal(missing.active(), null);
+  assert.deepEqual(local.info(), original);
+});
 test("供应商错误不会把响应原文或密钥传回前端", async () => {
   for (const [status, pattern] of [
-    [401, /密钥/],
+    [401, /401.*密钥/],
+    [402, /402.*余额/],
     [429, /频率|额度/],
     [500, /服务/],
     [404, /地址|模型/],

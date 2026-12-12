@@ -1,4 +1,5 @@
 import { allowed } from "../../../lib/server";
+import { createHmac, randomBytes } from "node:crypto";
 import {
   modelStore,
   complete,
@@ -6,6 +7,24 @@ import {
   ModelError,
 } from "../../../lib/model";
 export const dynamic = "force-dynamic";
+// Bind a successful probe to one candidate without caching any API keys.
+// Restarting this single-instance server invalidates unsaved probes.
+const signingKey = randomBytes(32);
+function verification(
+  version: string,
+  connection: Parameters<typeof complete>[0],
+) {
+  return createHmac("sha256", signingKey)
+    .update(
+      JSON.stringify([
+        version,
+        connection.baseUrl,
+        connection.model,
+        connection.key,
+      ]),
+    )
+    .digest("hex");
+}
 const json = (body: unknown) =>
   Response.json(body, { headers: { "Cache-Control": "no-store" } });
 export function GET(r: Request) {
@@ -24,7 +43,16 @@ export async function POST(r: Request) {
       const contact = store.candidate(data);
       const start = Date.now();
       await complete(contact, [{ role: "user", content: "请只回复 OK。" }]);
-      return json({ ok: true, elapsedMs: Date.now() - start });
+      return json({
+        ok: true,
+        elapsedMs: Date.now() - start,
+        verification: verification(data.version, contact),
+      });
+    }
+    if (data.action === "save") {
+      const contact = store.candidate(data);
+      if (data.verification !== verification(data.version, contact))
+        throw new ModelError("请重新测试当前配置，连接成功后再保存。");
     }
     return json(store.update(data));
   } catch (e) {
