@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
-  ChevronDown,
   ChevronRight,
   BookOpen,
   Leaf,
@@ -24,6 +23,7 @@ import type { Article } from "../../../lib/content";
 import { beijingDay, signals } from "../../../lib/reflections.mjs";
 import type { ModelInfo } from "../../../lib/model";
 import { privateFetch } from "../../session";
+import { CoachPicker } from "./coach-picker";
 import { ImportReflections } from "./import-reflections";
 import { post, type Book } from "./use-book";
 import css from "../mobile.module.css";
@@ -202,22 +202,17 @@ function Practice({
             <Leaf size={16} />
             成长教练
           </span>
-          <label className={ui.lens}>
-            {lens.label}
-            <ChevronDown size={14} />
-            <select
-              aria-label="切换练习视角"
-              disabled={!!plan || ask}
-              value={lens.label}
-              onChange={(e) =>
-                pick(practices.find((p) => p.label === e.target.value)!)
-              }
-            >
-              {practices.map((p) => (
-                <option key={p.label}>{p.label}</option>
-              ))}
-            </select>
-          </label>
+          <CoachPicker
+            variant="lens"
+            name="切换练习视角"
+            title={lens.label}
+            disabled={!!plan || ask}
+            value={lens.label}
+            options={practices.map(({ label }) => ({ value: label, label }))}
+            onChange={(value) =>
+              pick(practices.find((p) => p.label === value)!)
+            }
+          />
         </div>
         <h2>{saved ? guide.review : guide.title}</h2>
       </div>
@@ -379,51 +374,40 @@ export function GrowthCoach({
           导入日总结
         </button>
         {(prompts.length > 1 || (!active && prompts.length === 1)) && (
-          <label className={ui.choose}>
-            换一条
-            <ChevronDown size={14} />
-            <select
-              aria-label="选择教练记录"
-              value={active?.note.id ?? ""}
-              onChange={(e) => {
-                const note = prompts.find(
-                  (p) => p.note.id === e.target.value,
-                )?.note;
-                if (note?.signal) setDay(dayOf(note));
-                select(e.target.value);
-              }}
-            >
-              {!active && (
-                <option disabled value="">
-                  选择其他记录
-                </option>
-              )}
-              {prompts.map((p) => (
-                <option key={p.note.id} value={p.note.id}>
-                  {date(p.note.time)} · {p.note.body.slice(0, 32)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <CoachPicker
+            variant="record"
+            name="选择教练记录"
+            title="换一条"
+            value={active?.note.id ?? ""}
+            options={prompts.map(({ note }) => ({
+              value: note.id,
+              label:
+                note.body.slice(0, 32) + (note.body.length > 32 ? "…" : ""),
+              detail: date(note.time) + " · " + (note.signal || note.kind),
+            }))}
+            onChange={(value) => {
+              const note = prompts.find((p) => p.note.id === value)?.note;
+              if (note?.signal) setDay(dayOf(note));
+              select(value);
+            }}
+          />
         )}
       </div>
       {today.length > 0 && (
         <div className={ui.daily}>
           <div className={css.split}>
             <strong>每日回顾</strong>
-            <label className={ui.choose}>
-              {current === beijingDay(clock) ? "今天" : current}
-              <ChevronDown size={14} />
-              <select
-                aria-label="回顾日期"
-                value={current}
-                onChange={(e) => changeDay(e.target.value)}
-              >
-                {days.map((d) => (
-                  <option key={d}>{d}</option>
-                ))}
-              </select>
-            </label>
+            <CoachPicker
+              variant="date"
+              name="回顾日期"
+              title={current === beijingDay(clock) ? "今天" : current}
+              value={current}
+              options={days.map((day) => ({
+                value: day,
+                label: day.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日"),
+              }))}
+              onChange={changeDay}
+            />
           </div>
           {signals.flatMap((s) =>
             today
