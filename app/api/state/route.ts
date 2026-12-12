@@ -1,11 +1,13 @@
 import { valid } from "../../../lib/state";
 import { store } from "../../../lib/store";
-import { configured, allowed } from "../../../lib/server";
+import { modelStore } from "../../../lib/model";
+import { allowed } from "../../../lib/server";
 export const dynamic = "force-dynamic";
 export function GET(r: Request) {
   if (!allowed(r)) return new Response(null, { status: 403 });
+  const modelConfig = modelStore().info();
   return Response.json(
-    { state: store().read(), online: configured() },
+    { state: store().read(), online: modelConfig.enabled, modelConfig },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

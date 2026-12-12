@@ -1,0 +1,326 @@
+import { useState } from "react";
+import {
+  ArrowUpRight,
+  CheckCircle2,
+  CircleAlert,
+  Cloud,
+  KeyRound,
+  LoaderCircle,
+  Orbit,
+  PlugZap,
+  Settings2,
+  Waves,
+} from "lucide-react";
+import type { ModelInfo } from "../lib/model";
+import "./model-settings.css";
+
+const providers = [
+  { name: "自定义", icon: Settings2, baseUrl: "", model: "", link: "" },
+  {
+    name: "DeepSeek",
+    icon: Waves,
+    baseUrl: "https://api.deepseek.com",
+    model: "deepseek-flash",
+    link: "https://api-docs.deepseek.com/zh-cn/",
+  },
+  {
+    name: "OpenAI",
+    icon: Orbit,
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4.1-mini",
+    link: "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+  },
+  {
+    name: "阿里云百炼",
+    icon: Cloud,
+    baseUrl: "",
+    model: "",
+    link: "https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope",
+  },
+];
+function presetFor(baseUrl: string) {
+  if (/\.maas\.aliyuncs\.com\/compatible-mode\/v1$/.test(baseUrl)) return 3;
+  return Math.max(
+    0,
+    providers.findIndex((p) => p.baseUrl === baseUrl),
+  );
+}
+type Job = "test" | "save" | "clear" | "disable";
+type Result = { text: string; error?: boolean };
+export function ModelSettings({
+  info,
+  changed,
+}: {
+  info: ModelInfo;
+  changed: (v: ModelInfo) => void;
+}) {
+  const [index, select] = useState(presetFor(info.baseUrl));
+  const [baseUrl, setBase] = useState(info.baseUrl);
+  const [model, setModel] = useState(info.model);
+  const [key, setKey] = useState("");
+  const [job, start] = useState<Job | null>(null);
+  const [result, report] = useState<Result | null>(null);
+  const provider = providers[index];
+  const canReuse = info.hasKey && baseUrl.trim() === info.baseUrl;
+  const active = info.enabled;
+  const unchanged = active && model.trim() === info.model && canReuse && !key;
+  const ready = !!(model.trim() && baseUrl.trim() && (key.trim() || canReuse));
+  function pick(i: number) {
+    if (index === i) return;
+    select(i);
+    setKey("");
+    report(null);
+    const p = providers[i];
+    const restore = !!info.baseUrl && presetFor(info.baseUrl) === i;
+    setBase(restore ? info.baseUrl : p.baseUrl);
+    setModel(restore ? info.model : p.model);
+  }
+  async function run(action: Job) {
+    if (job) return;
+    if (
+      action === "clear" &&
+      !confirm(
+        info.envAvailable
+          ? "清除网页保存的配置，并恢复环境变量中的模型？"
+          : "清除本机保存的模型地址、名称和密钥？",
+      )
+    )
+      return;
+    start(action);
+    report(null);
+    try {
+      const fields =
+        action === "test" || action === "save" ? { baseUrl, model, key } : {};
+      const res = await fetch("/api/model", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, version: info.version, ...fields }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        report({
+          text: data.error || "无法更新配置，请稍后重试。",
+          error: true,
+        });
+        return;
+      }
+      if (action === "test") {
+        report({
+          text:
+            "连接成功 · " +
+            data.elapsedMs +
+            " ms" +
+            (unchanged
+              ? "，已收到模型回复。"
+              : "。测试不会保存配置，点击“保存并启用”后生效。"),
+        });
+      } else {
+        const next: ModelInfo = data;
+        changed(next);
+        setBase(next.baseUrl);
+        setModel(next.model);
+        setKey("");
+        select(presetFor(next.baseUrl));
+        report({
+          text:
+            action === "save"
+              ? "已启用 " + next.model + "，下一次提问即时生效。"
+              : action === "disable"
+                ? "已切换到本地引导，配置已保留。"
+                : next.enabled
+                  ? "已恢复环境变量配置。"
+                  : "已清除网页配置，当前使用本地引导。",
+        });
+      }
+    } catch {
+      report({
+        text: "无法连接知行服务，请确认本机网站正在运行。",
+        error: true,
+      });
+    } finally {
+      start(null);
+    }
+  }
+  return (
+    <section className="box model-panel" aria-labelledby="model-title">
+      <div className="row spread">
+        <h2 id="model-title">
+          <PlugZap />
+          模型接入
+        </h2>
+        <span className={"model-state " + (active ? "on" : "")}>
+          {active ? "已启用" : info.hasKey ? "已停用" : "本地引导"}
+        </span>
+      </div>
+      <div className="model-current">
+        {active ? (
+          <span>
+            当前使用 <strong>{info.model}</strong> ·{" "}
+            {new URL(info.baseUrl).host}
+            {info.source === "env" && " · 环境变量"}
+          </span>
+        ) : (
+          <span>
+            {info.source === "invalid"
+              ? "无法读取本机配置。请清除后重新填写。"
+              : "当前使用内置练习。启用模型后，助手会把本次提问和关联文章发给所选服务。"}
+          </span>
+        )}
+        {active && (
+          <button
+            type="button"
+            disabled={!!job}
+            className="link"
+            onClick={() => run("disable")}
+          >
+            切换到本地引导
+          </button>
+        )}
+      </div>
+      <fieldset className="provider-pick" disabled={!!job}>
+        <legend>服务商</legend>
+        <div>
+          {providers.map((p, i) => (
+            <button
+              key={p.name}
+              type="button"
+              aria-pressed={i === index}
+              onClick={() => pick(i)}
+            >
+              <p.icon size={17} />
+              {p.name}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <div className="provider-info">
+        <span>
+          {index === 3
+            ? "请从百炼控制台复制对应工作空间和地域的兼容地址。"
+            : index === 0
+              ? "适用于兼容 OpenAI Chat Completions 的服务。"
+              : "已填入官方地址和示例模型，请确认账号已开通该模型。"}
+        </span>
+        {provider.link && (
+          <a href={provider.link} target="_blank" rel="noreferrer">
+            官方文档
+            <ArrowUpRight size={14} />
+          </a>
+        )}
+      </div>
+      <div className="model-fields">
+        <label>
+          API 地址<span className="field-caption">Base URL</span>
+          <input
+            type="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={!!job}
+            readOnly={!!provider.baseUrl}
+            maxLength={500}
+            value={baseUrl}
+            onChange={(e) => {
+              setBase(e.target.value);
+              setKey("");
+              report(null);
+            }}
+            placeholder={
+              index === 3
+                ? "粘贴百炼兼容地址，含 /compatible-mode/v1"
+                : "https://api.example.com/v1"
+            }
+          />
+        </label>
+        <label>
+          模型 ID
+          <input
+            value={model}
+            autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="off"
+            maxLength={100}
+            disabled={!!job}
+            onChange={(e) => {
+              setModel(e.target.value);
+              report(null);
+            }}
+            placeholder="服务商提供的模型名称"
+          />
+        </label>
+        <label className="key-field">
+          API Key
+          <span className="field-caption">
+            {canReuse ? "已配置 · 留空沿用" : "个人密钥"}
+          </span>
+          <div>
+            <KeyRound size={17} />
+            <input
+              type="password"
+              autoComplete="new-password"
+              spellCheck={false}
+              maxLength={4096}
+              disabled={!!job}
+              value={key}
+              onChange={(e) => {
+                setKey(e.target.value);
+                report(null);
+              }}
+              placeholder={
+                canReuse
+                  ? "需要更换时输入新密钥"
+                  : "仅填写可信服务的密钥，无需 Bearer 前缀"
+              }
+            />
+          </div>
+        </label>
+      </div>
+      <p className="model-help">
+        密钥以明文保存在本机受限文件中，不随笔记导出。测试会发送一条简短请求，服务商可能按用量收费。
+      </p>
+      {result && (
+        <div
+          className={"model-result " + (result.error ? "error" : "")}
+          role={result.error ? "alert" : "status"}
+        >
+          {result.error ? (
+            <CircleAlert size={17} />
+          ) : (
+            <CheckCircle2 size={17} />
+          )}
+          {result.text}
+        </div>
+      )}
+      <div className="model-ops">
+        <button
+          type="button"
+          className="plain"
+          disabled={!ready || !!job}
+          onClick={() => run("test")}
+        >
+          {job === "test" && <LoaderCircle size={15} />}
+          {job === "test" ? "正在测试…" : "测试连接"}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!!job || unchanged || !ready}
+          onClick={() => run("save")}
+        >
+          {job === "save" ? "保存中…" : "保存并启用"}
+        </button>
+        {(info.source === "file" || info.source === "invalid") && (
+          <button
+            type="button"
+            className="link reset-model"
+            disabled={!!job}
+            onClick={() => run("clear")}
+          >
+            {info.envAvailable ? "恢复环境配置" : "清除配置"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

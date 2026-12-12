@@ -9,3 +9,6 @@ data/
 next-env.d.ts
 AGENTS.md
 !/AGENTS.md
+
+# Private model settings
+/.zhixing/

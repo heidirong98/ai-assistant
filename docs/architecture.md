@@ -7,6 +7,10 @@ flowchart LR
     UI[浏览器工作台] --> Static[内置专题与练习]
     UI --> State["/api/state"]
     UI --> Chat["/api/chat"]
+    UI --> Settings["/api/model"]
+    Settings --> Config[本机模型配置]
+    Settings -. 测试连接 .-> Model
+    Chat --> Config
     State --> DB[(本机 SQLite)]
     Chat --> Guide[角色匹配与本地练习]
     Chat -. 配置后使用 .-> Model[兼容 Chat Completions 的服务]
@@ -21,8 +25,10 @@ flowchart LR
 | [lib/content.ts](../lib/content.ts) | 诗句、短读、学习路径与练习 |
 | [lib/guide.ts](../lib/guide.ts) | 按问题与文章标题分配角色，选择本地引导 |
 | [lib/state.ts](../lib/state.ts)、[lib/store.ts](../lib/store.ts) | 数据类型、请求校验、SQLite 建表和版本检查 |
-| [lib/server.ts](../lib/server.ts) | 来源检查、模型配置检测 |
-| [tests](../tests) | 存储和分流单元测试、独立临时数据库的生产接口测试 |
+| [app/model-settings.tsx](../app/model-settings.tsx) | 选择服务商、测试连接、保存或停用配置 |
+| [lib/server.ts](../lib/server.ts) | 本机请求来源和内容类型检查 |
+| [lib/model.ts](../lib/model.ts) | 服务端配置读写、地址校验、密钥隔离、模型请求与错误处理 |
+| [tests](../tests) | 存储、分流和模型单元测试，使用临时数据库与模拟服务的生产接口测试 |
 
 ## 数据流和 API
 
@@ -30,11 +36,19 @@ flowchart LR
 
 | 请求 | 数据与返回值 | 失败时的处理 |
 | --- | --- | --- |
-| [GET /api/state](../app/api/state/route.ts) | 返回 state 与 online，后者只表示三个模型配置项非空 | 本地服务不可用时提示重新加载 |
+| [GET /api/state](../app/api/state/route.ts) | 返回 state、online 与 modelConfig，online 表示已启用模型 | 本地服务不可用时提示重新加载 |
 | [PUT /api/state](../app/api/state/route.ts) | 提交带 rev 的完整工作区，成功返回 204，版本加一 | 400 表示结构无效，409 表示版本落后，先保留草稿再刷新 |
-| [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material，返回 by 和 answer | 400 表示参数无效，502 表示模型调用失败。超时为 45 秒 |
+| [GET /api/model](../app/api/model/route.ts) | 读取配置来源、地址、模型、启用状态、版本及密钥是否存在，不返回密钥 | 文件无法解析时返回 invalid 并停用模型 |
+| [POST /api/model](../app/api/model/route.ts) | 必须提供同源 Origin、version 和 action。支持 test、save、disable、clear。测试与保存接收 baseUrl、model 和可选的 key | 400 表示配置无效，409 表示版本落后，500 表示配置读写失败 |
+| [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material 和可选的 modelVersion，返回 by 和 answer | 400 表示参数无效，409 表示模型设置已变更，502 表示模型调用失败，504 表示超时 |
 
 来源或写入类型检查未通过会返回 403。助手的单次请求不携带整份工作区。提问后，前端将结果与历史合并，再通过状态接口保存，最多保留最近 80 次。
+
+## 模型调用与密钥
+
+测试连接仅发送固定短句，成功时返回 ok 和 elapsedMs。对话请求包含角色、时间建议、问题和关联文章。服务端把地址规范为根路径后追加 `/chat/completions`，采用非流式请求，禁用重定向，超时为 45 秒。只有本机回环地址允许 HTTP。页面随操作提交配置版本，旧页面遇到冲突须先刷新，避免误发到新地址。
+
+模型配置独立于工作区。默认路径为 `.zhixing/model.json`，可通过 `ZHIXING_MODEL_FILE` 覆盖。网页保存时以 `0600` 权限写入临时文件，再原子替换。密钥为明文，地址改变后不能沿用。默认目录已被 Git 忽略，自定义路径应放在仓库外。文件缺失时才使用 `AI_BASE_URL`、`AI_MODEL` 和 `AI_KEY`。沿用环境密钥时文件只记录引用标记。停用保留配置，清除会恢复有效的环境配置。
 
 ## 持久化与迁移
 
@@ -53,4 +67,10 @@ pnpm build
 pnpm smoke
 ```
 
-接口测试会使用随机端口和临时目录，关闭真实模型调用。手工验收可使用另一份数据库，例如在 macOS 执行 `ZHIXING_DB=data/trial.db pnpm start`。先停掉占用 3210 端口的实例。收藏文章、保存关联问题、刷新检索、完成练习，确认下次会显示下一项。真实模型的连通性需要在配置后另行验证。
+接口测试使用随机端口、临时目录和本机模拟服务，不调用真实模型。手工验收前先停掉占用 3210 端口的实例。macOS 可用以下命令隔离数据库与模型配置。
+
+```sh
+AI_MODEL= AI_KEY= AI_BASE_URL= ZHIXING_MODEL_FILE=.zhixing/trial.json ZHIXING_DB=data/trial.db pnpm start
+```
+
+收藏文章、保存关联问题、刷新检索、完成练习，确认下次会显示下一项。真实模型的连通性需要在配置后另行验证。

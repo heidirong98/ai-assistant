@@ -33,6 +33,7 @@ import {
   Library,
   ChevronDown,
 } from "lucide-react";
+import { ModelSettings } from "./model-settings";
 import { useSession } from "./session";
 import { articles, courses, paces, verses, type Article } from "../lib/content";
 import type { Note } from "../lib/state";
@@ -112,7 +113,9 @@ function Brand() {
   );
 }
 export default function Home() {
-  const { s, status, save, say, toast, online } = useSession();
+  const { s, status, save, say, toast, modelConfig, setModelConfig } =
+    useSession();
+  const online = modelConfig?.enabled;
   const [page, setPage] = useState(0),
     [mobile, setMobile] = useState(false),
     [mini, collapse] = useState(false);
@@ -302,13 +305,17 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           q: t.trim(),
+          modelVersion: modelConfig?.version,
           pace,
           topic: context?.title || "",
           material: context?.body.join("\n") || "",
         }),
       });
-      if (!res.ok) throw Error();
       const msg = await res.json();
+      if (!res.ok) {
+        say(msg.error || "模型请求失败，请检查设置。");
+        return;
+      }
       if (
         await save((v) => ({
           chat: [{ ...msg, question: t.trim() }, ...v.chat].slice(0, 80),
@@ -334,7 +341,9 @@ export default function Home() {
             知行助手{!full && !online && <span className="mode">本地</span>}
           </h2>
           {full ? (
-            <small>{online ? "模型已配置" : "本地引导"}</small>
+            <button className="model-shortcut" onClick={() => go(6)}>
+              <small>{online ? modelConfig.model : "接入模型"}</small>
+            </button>
           ) : (
             <button className="icon" title="展开对话" onClick={() => go(5)}>
               <ArrowUpRight />
@@ -390,7 +399,7 @@ export default function Home() {
           <small>
             {online
               ? "发送时仅提交本次问题、精力档位与当前关联文章。"
-              : "未连接大模型，按关键词匹配内置练习。可在设置中查看接入方式。"}
+              : "当前按关键词匹配内置练习。点击“接入模型”可切换到个人 API。"}
           </small>
         )}
       </div>
@@ -787,52 +796,51 @@ export default function Home() {
             </div>
           )}
           {page === 6 && (
-            <section className="box settings">
-              <h2>个人设置</h2>
-              <label>
-                你的称呼
-                <input
-                  maxLength={12}
-                  value={name}
-                  onChange={(e) => rename(e.target.value)}
-                />
-              </label>
-              <button
-                disabled={!name.trim()}
-                className="primary"
-                onClick={() => save({ name: name.trim() }, "已更新称呼")}
-              >
-                保存称呼
-              </button>
-              <h3>知行助手 · {online ? "已配置模型" : "本地引导"}</h3>
-              <p>
-                默认按关键词选择学习练习。接入兼容 Chat Completions
-                的服务时，请在项目的 .env.local 中配置 AI_BASE_URL、AI_MODEL 和
-                AI_KEY，再重启服务。发送问题时会提交本次问题、精力档位及关联文章。请勿输入公司或个人敏感信息。
-              </p>
-              <h3>本机数据</h3>
-              <p>
-                笔记、偏好、阅读进度和最近 80 次问答存储在本机 SQLite
-                数据库。导出文件包含私人内容，请妥善保管。
-              </p>
-              <button
-                className="plain"
-                onClick={() => {
-                  const a = document.createElement("a");
-                  a.href = URL.createObjectURL(
-                    new Blob([JSON.stringify(s, null, 2)], {
-                      type: "application/json",
-                    }),
-                  );
-                  a.download = "知行-" + day + ".json";
-                  a.click();
-                  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-                }}
-              >
-                <Download size={16} />
-                导出个人数据
-              </button>
-            </section>
+            <div className="stack">
+              {modelConfig && (
+                <ModelSettings info={modelConfig} changed={setModelConfig} />
+              )}
+              <section className="box settings">
+                <h2>个人设置</h2>
+                <label>
+                  你的称呼
+                  <input
+                    maxLength={12}
+                    value={name}
+                    onChange={(e) => rename(e.target.value)}
+                  />
+                </label>
+                <button
+                  disabled={!name.trim()}
+                  className="primary"
+                  onClick={() => save({ name: name.trim() }, "已更新称呼")}
+                >
+                  保存称呼
+                </button>
+                <h3>本机数据</h3>
+                <p>
+                  笔记、偏好、阅读进度和最近 80 次问答存储在本机 SQLite
+                  数据库。导出文件包含私人内容，请妥善保管。
+                </p>
+                <button
+                  className="plain"
+                  onClick={() => {
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(
+                      new Blob([JSON.stringify(s, null, 2)], {
+                        type: "application/json",
+                      }),
+                    );
+                    a.download = "知行-" + day + ".json";
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+                  }}
+                >
+                  <Download size={16} />
+                  导出个人数据
+                </button>
+              </section>
+            </div>
           )}
         </div>
       </main>

@@ -1,0 +1,211 @@
+.model-panel {
+  min-width: 0;
+}
+.model-state {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 7px;
+  padding: 4px 11px;
+  background: #f2f1e9;
+  color: #696d63;
+  border-radius: 20px;
+}
+.model-state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.model-state.on {
+  background: var(--soft);
+  color: var(--pine);
+}
+.model-current,
+.provider-info,
+.model-ops {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.model-current {
+  margin: 10px 0 24px;
+  color: #56655d;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.model-current button,
+.provider-info a,
+.model-shortcut {
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.model-current button {
+  margin-left: auto;
+}
+.provider-pick {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.provider-pick legend,
+.model-fields label {
+  font-size: 14px;
+  font-weight: 550;
+  padding: 0;
+}
+.provider-pick > div {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 9px;
+}
+.provider-pick button {
+  height: 47px;
+  font-size: 14px;
+  border: 1px solid #e1e4dc;
+  border-radius: 10px;
+  background: white;
+}
+.provider-pick button:hover {
+  border-color: #97b2a4;
+}
+.provider-pick button[aria-pressed="true"] {
+  color: var(--pine);
+  border-color: var(--pine);
+  background: #edf4ee;
+  font-weight: 600;
+}
+.provider-info,
+.model-panel .model-help {
+  font-size: 13px;
+  color: #67756c;
+  line-height: 1.75;
+}
+.provider-info {
+  margin: 10px 0 23px;
+  gap: 5px 14px;
+}
+.provider-info a {
+  display: inline-flex;
+  text-decoration: none;
+  align-items: center;
+  white-space: nowrap;
+  gap: 3px;
+}
+.model-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.model-fields input {
+  display: block;
+  margin-top: 7px;
+  height: 43px;
+  font-weight: 400;
+  font-size: 14px;
+  padding: 10px 12px;
+}
+.model-fields input[readonly] {
+  background: #f6f6f1;
+  color: #56675f;
+}
+.field-caption {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #727d73;
+}
+.key-field {
+  grid-column: 1/-1;
+}
+.key-field > div {
+  position: relative;
+}
+.key-field input {
+  padding-left: 38px;
+}
+.key-field svg {
+  position: absolute;
+  left: 13px;
+  top: 13px;
+  color: #79887e;
+}
+.model-panel .model-help {
+  margin: 10px 0;
+}
+.model-ops {
+  margin-top: 21px;
+}
+.reset-model {
+  margin-left: auto;
+  color: #97543c;
+}
+.model-result {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  margin-top: 16px;
+  color: var(--pine);
+  background: #eaf3eb;
+  border-radius: 9px;
+  padding: 10px 13px;
+  overflow-wrap: anywhere;
+}
+.model-result.error {
+  color: #914733;
+  background: #fcf0e9;
+}
+.model-ops svg {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.model-shortcut {
+  font-size: inherit;
+  overflow-wrap: anywhere;
+  display: inline;
+  text-align: right;
+  max-width: 48%;
+}
+.model-shortcut:has(small) {
+  font-size: 13px;
+}
+.assistant.wide .model-shortcut small {
+  margin: 0;
+  color: var(--pine);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .provider-pick > div {
+    gap: 8px;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .provider-pick button {
+    height: 42px;
+  }
+  .model-fields {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .model-fields input {
+    font-size: 16px;
+  }
+  .model-fields input::placeholder {
+    font-size: 13px;
+  }
+  .model-ops {
+    gap: 9px;
+  }
+  .model-ops .reset-model {
+    font-size: 12px;
+  }
+}

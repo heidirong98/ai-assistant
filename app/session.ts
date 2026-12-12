@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from "react";
 import { initial, State } from "../lib/state";
+import type { ModelInfo } from "../lib/model";
 export function useSession() {
   const [s, show] = useState(initial),
     ref = useRef(initial);
   const [status, setStatus] = useState("loading"),
-    [online, setOnline] = useState(false);
+    [modelConfig, setModelConfig] = useState<ModelInfo | null>(null);
   const [toast, tell] = useState(""),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
@@ -20,11 +21,11 @@ export function useSession() {
         if (!r.ok) throw Error();
         return r.json();
       })
-      .then(({ state, online }) => {
+      .then(({ state, modelConfig }) => {
         if (active) {
           ref.current = state;
           show(state);
-          setOnline(online);
+          setModelConfig(modelConfig);
           setStatus("ok");
         }
       })
@@ -67,5 +68,5 @@ export function useSession() {
       busy.current = false;
     }
   }
-  return { s, status, toast, save, say, online };
+  return { s, status, toast, save, say, modelConfig, setModelConfig };
 }

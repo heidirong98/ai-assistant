@@ -1,7 +1,3 @@
-export const configured = () =>
-  Boolean(
-    process.env.AI_MODEL && process.env.AI_KEY && process.env.AI_BASE_URL,
-  );
 export function allowed(r: Request) {
   const host = r.headers.get("host");
   return (
