@@ -32,13 +32,35 @@ import {
   Code2,
   Library,
   ChevronDown,
+  Eye,
+  LockKeyhole,
+  Layers,
+  Hourglass,
 } from "lucide-react";
 import { ModelSettings } from "./model-settings";
 import { useSession, privateFetch } from "./session";
 import { Access, Account } from "./access";
-import { articles, courses, paces, verses, type Article } from "../lib/content";
+import { Courtyard } from "./courtyard";
+import {
+  articles,
+  courses,
+  paces,
+  verses,
+  domains,
+  defaultBio,
+  defaultThemes,
+  type Article,
+} from "../lib/content";
 import { dailyPlan, pickCourse } from "../lib/daily";
-import type { Note } from "../lib/state";
+import {
+  publicProfile,
+  settled,
+  type CustomArticle,
+  type Note,
+} from "../lib/state";
+
+type ReadingItem = Article & { customId?: string };
+
 const pages = ["今日", "感知", "学习", "思考", "成长", "知行助手", "设置"];
 const icons = [
   Sun,
@@ -50,8 +72,13 @@ const icons = [
   Settings2,
 ];
 const paceIcons = [Leaf, BookOpen, Mountain];
-const tags = ["全部", ...new Set(articles.map((a) => a.tag)), "已收藏"];
-const kinds = ["随想", "问题", "观点", "复盘"];
+const kinds = ["问题", "观点", "复盘", "诗文", "节奏", "随想"];
+const professionalCourses = new Set([
+  "AI Agent 工程",
+  "酒店商业",
+  "认知心理学",
+  "社会经济学",
+]);
 
 const clock = (v: number) =>
   new Date(v).toLocaleString("zh-CN", {
@@ -61,6 +88,13 @@ const clock = (v: number) =>
     minute: "2-digit",
     hour12: false,
   });
+
+function tagColorIndex(tag: string) {
+  let sum = 0;
+  for (const ch of tag) sum += ch.codePointAt(0) || 0;
+  return sum % 4;
+}
+
 function Modal({
   title,
   close,
@@ -101,6 +135,7 @@ function Modal({
     </dialog>
   );
 }
+
 function Brand() {
   return (
     <div className="brand">
@@ -114,6 +149,7 @@ function Brand() {
     </div>
   );
 }
+
 export default function Home() {
   return (
     <Access brand={<Brand />}>
@@ -121,38 +157,62 @@ export default function Home() {
     </Access>
   );
 }
+
 function Study({ username }: { username: string }) {
   const { s, status, save, say, toast, modelConfig, setModelConfig } =
     useSession();
   const online = modelConfig?.enabled;
   const [page, setPage] = useState(0),
     [mobile, setMobile] = useState(false),
-    [mini, collapse] = useState(false);
+    [mini, collapse] = useState(false),
+    [previewCourtyard, setPreviewCourtyard] = useState(false);
   const [now, setNow] = useState<Date | null>(null),
     [modal, open] = useState(""),
     [filter, tag] = useState("全部"),
     [kindFilter, setKindFilter] = useState("全部");
-  const [article, read] = useState<Article>(articles[0]),
+  const [article, read] = useState<ReadingItem>(articles[0]),
     [lesson, learn] = useState([0, 0]),
-    [draft, setDraft] = useState<Note | null>(null);
+    [draft, setDraft] = useState<Note | null>(null),
+    [overrideSettle, setOverrideSettle] = useState(false),
+    [showChain, setShowChain] = useState(false);
+  const [bookDraft, setBookDraft] = useState({
+    title: "",
+    tag: "历史与经济",
+    desc: "",
+    text: "",
+    ask: "",
+  });
   const [query, search] = useState(""),
     [q, ask] = useState(""),
+    [lens, setLens] = useState<"auto" | "triad">("auto"),
     [waiting, wait] = useState(false),
-    [context, attach] = useState<Article | null>(null),
-    [name, rename] = useState("");
+    [context, attach] = useState<ReadingItem | null>(null),
+    [name, rename] = useState(""),
+    [bio, setBio] = useState(""),
+    [themesText, setThemesText] = useState("");
   const [rotation, rotate] = useState(0);
+
   useEffect(() => {
     setNow(new Date());
     const t = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(t);
   }, []);
+
   useEffect(() => {
     rename(s.name);
-  }, [s.name]);
+    setBio(s.bio ?? defaultBio);
+    setThemesText((s.themes?.length ? s.themes : defaultThemes).join("，"));
+  }, [s.name, s.bio, s.themes]);
+
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobile(false);
-      if (!modal && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (
+        !previewCourtyard &&
+        !modal &&
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "k"
+      ) {
         e.preventDefault();
         search("");
         open("search");
@@ -160,7 +220,8 @@ function Study({ username }: { username: string }) {
     };
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
-  }, [modal]);
+  }, [modal, previewCourtyard]);
+
   if (status === "loading" || !now)
     return (
       <div className="loading">
@@ -175,20 +236,51 @@ function Study({ username }: { username: string }) {
         </button>
       </div>
     );
+
+  if (previewCourtyard)
+    return (
+      <Courtyard
+        brand={<Brand />}
+        profile={publicProfile(s)}
+        isOwnerPreview
+        onEnterStudy={() => setPreviewCourtyard(false)}
+      />
+    );
+
+  const customReadings: ReadingItem[] = (s.library || []).map((c) => ({
+    title: c.title,
+    tag: c.tag,
+    img: tagColorIndex(c.tag),
+    desc: c.desc || c.body[0].slice(0, 42),
+    body: c.body,
+    ask: c.ask || "读完这一篇，哪一个判断值得放到现实中验证？",
+    customId: c.id,
+  }));
+  const allArticles: ReadingItem[] = [...customReadings, ...articles];
+  const tags = [
+    "全部",
+    ...new Set(allArticles.map((a) => a.tag)),
+    ...(customReadings.length ? ["私人藏书"] : []),
+    "已收藏",
+  ];
+
   const today = dailyPlan(s, now);
   const { day, pace } = today;
-  const reflectionPrompt = [
-    "换一个情境，我还会做出同样的判断吗？",
-    "哪个输入最容易让助手出错？我会怎样验证？",
-    "这段话让我重新看待了生活中的哪件事？",
-    "哪个假设最影响结论？可以用什么数据验证？",
-    "哪一句最值得留下？读出声后，我想怎么改？",
-    "哪些细节有史料支撑，哪些是我的推断？",
-    "对照原帖，下一次我最想调整哪一笔？",
-    "今天学到的表达，可以用在怎样的日语对话里？",
-    "换个场景，我会怎样用西语说这句话？",
-    "哪一个英文词最难译？它改变了句子怎样的语气？",
-  ][today.course];
+  const reflectionPrompt =
+    [
+      "换一个情境，我还会做出同样的判断吗？",
+      "哪个输入最容易让助手出错？我会怎样验证？",
+      "这段话让我重新看待了生活中的哪件事？",
+      "哪个假设最影响结论？可以用什么数据验证？",
+      "哪一句最值得留下？读出声后，我想怎么改？",
+      "哪些细节有史料支撑，哪些是我的推断？",
+      "对照原帖，下一次我最想调整哪一笔？",
+      "今天学到的表达，可以用在怎样的日语对话里？",
+      "换个场景，我会怎样用西语说这句话？",
+      "哪一个英文词最难译？它改变了句子怎样的语气？",
+      "这项规则的二阶效应是什么？谁在顺应激励，谁在承担代价？",
+    ][today.course] || "这次练习后，我的判断发生了什么变化？";
+
   const hour = now.getHours(),
     greeting =
       hour < 6
@@ -221,6 +313,7 @@ function Study({ username }: { username: string }) {
       : lunar.find((x) => x.type === "month")?.value +
         (["初", "十", "廿"][Math.floor((ld - 1) / 10)] || "") +
         ("一二三四五六七八九十"[(ld - 1) % 10] || "");
+
   function go(i: number) {
     setPage(i);
     setMobile(false);
@@ -228,48 +321,130 @@ function Study({ username }: { username: string }) {
     window.scrollTo(0, 0);
     tag("全部");
     setKindFilter("全部");
-    if (i === 6) rename(s.name);
+    if (i === 6) {
+      rename(s.name);
+      setBio(s.bio ?? defaultBio);
+      setThemesText((s.themes?.length ? s.themes : defaultThemes).join("，"));
+    }
   }
-  function start(a: Article) {
+
+  function start(a: ReadingItem) {
     attach(null);
     read(a);
     open("read");
     if (!s.read.includes(a.title)) void save({ read: [...s.read, a.title] });
   }
-  function record(src = "", n?: Note) {
-    setDraft(
-      n || { id: "", kind: "随想", body: "", source: src, time: Date.now() },
+
+  function record(src = "", n?: Note, initialKind = "问题") {
+    const item = n || {
+      id: "",
+      kind: initialKind,
+      body: "",
+      source: src,
+      time: Date.now(),
+      createdAt: Date.now(),
+      title: "",
+      domain: domains[0],
+      hypothesis: "",
+      outcome: "",
+      takeaway: "",
+      public: false,
+    };
+    setDraft(item);
+    setOverrideSettle(!!item.public);
+    setShowChain(
+      ["问题", "观点", "复盘"].includes(item.kind) ||
+        !!(item.hypothesis || item.outcome || item.takeaway),
     );
     open("note");
   }
+
   function close() {
-    if (
-      modal === "note" &&
-      draft &&
-      draft.body.trim() !==
-        (s.notes.find((n) => n.id === draft.id)?.body || "") &&
-      !confirm("放弃未保存的文字？")
-    )
-      return;
+    if (modal === "note" && draft) {
+      const prev = s.notes.find((n) => n.id === draft.id);
+      const dirty =
+        draft.body.trim() !== (prev?.body || "") ||
+        (draft.title || "").trim() !== (prev?.title || "") ||
+        (draft.hypothesis || "").trim() !== (prev?.hypothesis || "") ||
+        (draft.outcome || "").trim() !== (prev?.outcome || "") ||
+        (draft.takeaway || "").trim() !== (prev?.takeaway || "");
+      if (dirty && !confirm("放弃未保存的文字？")) return;
+    }
     open("");
   }
-  async function storeNote() {
+
+  async function storeNote(forcePrivate?: boolean) {
     if (!draft?.body.trim()) return;
-    const n = {
-      ...draft,
-      body: draft.body.trim(),
+    const prev = s.notes.find((x) => x.id === draft.id);
+    const createdAt =
+      draft.createdAt ?? prev?.createdAt ?? prev?.time ?? Date.now();
+    const wantPublic = forcePrivate ? false : !!draft.public;
+    const isSettled = settled({ time: createdAt, createdAt }, Date.now());
+    if (wantPublic && !isSettled && !prev?.public && !overrideSettle) {
+      say("刚写下的内容建议隔夜沉淀；若已推敲成熟，请先勾选确认。");
+      return;
+    }
+    const clean = (v?: string) => (v?.trim() ? v.trim() : undefined);
+    const n: Note = {
       id: draft.id || crypto.randomUUID(),
+      kind: draft.kind,
+      body: draft.body.trim(),
+      source: draft.source,
       time: Date.now(),
+      createdAt,
+      title: clean(draft.title),
+      domain: clean(draft.domain),
+      hypothesis: clean(draft.hypothesis),
+      outcome: clean(draft.outcome),
+      takeaway: clean(draft.takeaway),
+      public: wantPublic,
+      publishedAt: wantPublic
+        ? prev?.public && prev.publishedAt
+          ? prev.publishedAt
+          : Date.now()
+        : undefined,
     };
     if (
       await save(
         { notes: [n, ...s.notes.filter((x) => x.id !== n.id)] },
-        "已保存到思考",
+        wantPublic ? "已定稿并陈列于公开前庭" : "已存入私密内院",
       )
     )
       open("");
   }
-  function star(a: Article) {
+
+  async function storeCustomArticle() {
+    const paragraphs = bookDraft.text
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .slice(0, 40);
+    if (!bookDraft.title.trim() || !paragraphs.length) return;
+    const entry: CustomArticle = {
+      id: crypto.randomUUID(),
+      title: bookDraft.title.trim(),
+      tag: bookDraft.tag.trim() || "私人藏书",
+      desc: bookDraft.desc.trim() || paragraphs[0].slice(0, 46),
+      body: paragraphs.map((p) => p.slice(0, 3000)),
+      ask:
+        bookDraft.ask.trim() || "合上这篇材料，哪一个判断值得放到现实中验证？",
+      time: Date.now(),
+    };
+    if (
+      await save({ library: [entry, ...(s.library || [])] }, "已收入内院藏书")
+    ) {
+      setBookDraft({
+        title: "",
+        tag: "历史与经济",
+        desc: "",
+        text: "",
+        ask: "",
+      });
+      open("");
+    }
+  }
+
+  function star(a: ReadingItem) {
     const active = s.stars.includes(a.title);
     return (
       <button
@@ -291,16 +466,19 @@ function Study({ username }: { username: string }) {
       </button>
     );
   }
-  function item(a: Article) {
+
+  function item(a: ReadingItem) {
     return (
-      <div key={a.title} className="item">
+      <div key={(a.customId || "") + a.title} className="item">
         <button className="story" onClick={() => start(a)}>
           <span className={"art a" + a.img} />
           <span className="summary">
             <span className="meta">
               <b className={"label c" + a.img}>{a.tag}</b>
+              {a.customId && <span className="badge-subtle">藏书</span>}
               <Clock3 />
-              {a.body.length} 分钟{s.read.includes(a.title) && " · 已读"}
+              {Math.max(1, a.body.length)} 分钟
+              {s.read.includes(a.title) && " · 已读"}
             </span>
             <strong>{a.title}</strong>
             <span className="desc">{a.desc}</span>
@@ -310,11 +488,13 @@ function Study({ username }: { username: string }) {
       </div>
     );
   }
+
   const prompt = [
-    "帮我安排今天的学习",
-    "怎样评估 Agent 的长期记忆？",
-    "从心理学看酒店预订决策",
+    "用技术×产品×商业评审我手头的方案",
+    "这件事我很想催进度，帮我拆解节奏",
+    "从社会经济学看激励与二阶效应",
   ];
+
   async function send(t: string) {
     if (!t.trim() || waiting) return;
     wait(true);
@@ -328,6 +508,7 @@ function Study({ username }: { username: string }) {
           q: t.trim(),
           modelVersion: modelConfig?.version,
           pace,
+          lens,
           topic: context?.title || "",
           material: context?.body.join("\n") || "",
         }),
@@ -351,6 +532,7 @@ function Study({ username }: { username: string }) {
       wait(false);
     }
   }
+
   function chatBox(full = false) {
     return (
       <div className={"box assistant " + (full ? "wide" : "")}>
@@ -374,17 +556,30 @@ function Study({ username }: { username: string }) {
         <p>
           {context
             ? "正在伴读《" + context.title + "》"
-            : online
-              ? "想从哪个问题开始？"
-              : [
-                  "读一篇短文，留一个好问题。",
-                  "今天想深入了解什么？",
-                  "选一个问题，试着做一次小实验。",
-                ][pace]}
+            : lens === "triad"
+              ? "跨职能三重透镜：同时审视技术边界、产品心理与商业二阶效应。"
+              : online
+                ? "少说套话，找真问题。想推演哪件事？"
+                : [
+                    "读一首词或短文，留一个值得隔日再想的问题。",
+                    "今天想把哪个判断想透？",
+                    "挑一个旧假设，从技术、产品与商业找反例验证。",
+                  ][pace]}
         </p>
+        <div className="lens-bar">
+          <button
+            type="button"
+            className={"lens-chip " + (lens === "triad" ? "active" : "")}
+            aria-pressed={lens === "triad"}
+            onClick={() => setLens(lens === "triad" ? "auto" : "triad")}
+          >
+            <Layers size={14} />
+            跨职能透镜（技术 × 产品 × 商业）
+          </button>
+        </div>
         <div className="suggest">
           {(context
-            ? ["这篇文章有什么实践方法？", "帮我安排今天的学习"]
+            ? ["这篇文章的核心假设怎么验证？", "用跨职能视角挑出盲区"]
             : prompt
           ).map((t) => (
             <button key={t} disabled={waiting} onClick={() => send(t)}>
@@ -410,7 +605,13 @@ function Study({ username }: { username: string }) {
             value={q}
             disabled={waiting}
             onChange={(e) => ask(e.target.value)}
-            placeholder={waiting ? "正在思考…" : "与知行聊聊…"}
+            placeholder={
+              waiting
+                ? "正在推演…"
+                : lens === "triad"
+                  ? "输入方案或疑问，按技术×产品×商业拆解…"
+                  : "与知行推演问题或拆解节奏…"
+            }
           />
           <button disabled={!q.trim() || waiting} aria-label="发送">
             <ArrowUp size={18} />
@@ -419,27 +620,33 @@ function Study({ username }: { username: string }) {
         {full && (
           <small>
             {online
-              ? "发送时仅提交本次问题、精力档位与当前关联文章。"
-              : "当前按关键词匹配内置练习。点击“接入模型”可切换到个人 API。"}
+              ? "发送时仅提交本次问题、视角模式、精力档位与当前关联文章，私密笔记不出本机。"
+              : "当前按关键词与跨职能框架引导。点击“接入模型”可切换到个人 API。"}
           </small>
         )}
       </div>
     );
   }
+
   const completed = (i: number) =>
     [0, 1, 2].filter((n) => s.done.includes(i + "-" + n)).length;
   const next = (i: number) =>
     [0, 1, 2].find((n) => !s.done.includes(i + "-" + n)) ?? 0;
+
   function lessonOpen(i: number, j = next(i)) {
     learn([i, j]);
     open("lesson");
   }
+
   function reflectToday() {
-    record(today.source, today.reflection);
+    record(today.source, today.reflection, "复盘");
     if (!today.reflection) setDraft((d) => d && { ...d, kind: "复盘" });
   }
+
   function course(i: number) {
     const C = [Brain, Code2, Library, Mountain][i % 4];
+    const isPro = professionalCourses.has(courses[i][0]);
+    const count = completed(i);
     return (
       <button className="course" key={i} onClick={() => lessonOpen(i)}>
         <span className={"courseIcon c" + (i % 4)}>
@@ -448,16 +655,19 @@ function Study({ username }: { username: string }) {
         <div>
           <b>{courses[i][0]}</b>
           <small>
-            {completed(i) === 3
-              ? "已完成 · 再练一次"
+            {count === 3
+              ? "已走完一轮 · 随时重温"
               : courses[i][1 + next(i) * 2]}
           </small>
         </div>
-        <span className="progress">{completed(i)}/3</span>
+        <span className="progress">
+          {isPro ? `${count}/3` : count > 0 ? `已涵泳 ${count}` : "随兴"}
+        </span>
         <ChevronRight size={15} />
       </button>
     );
   }
+
   function heading(word: string, dest: number) {
     return (
       <div className="row spread">
@@ -469,6 +679,7 @@ function Study({ username }: { username: string }) {
       </div>
     );
   }
+
   function tabs(names: string[], active: string, fn: (t: string) => void) {
     return (
       <div className="tabs">
@@ -484,33 +695,70 @@ function Study({ username }: { username: string }) {
       </div>
     );
   }
+
+  function noteStage(n: Note) {
+    if (n.public) return "已公开于前庭";
+    if (n.takeaway?.trim()) return "已凝练定见";
+    if (n.outcome?.trim()) return "已复盘";
+    if (n.hypothesis?.trim()) return "待验证假设";
+    if (n.kind === "问题") return "待提出验证思路";
+    return "";
+  }
+
   function note(n: Note) {
+    const stage = noteStage(n);
     return (
       <button key={n.id} className="entry" onClick={() => record("", n)}>
-        <small>
-          {n.kind}　{clock(n.time)}
+        <small className="entry-meta">
+          <span>
+            {n.kind}
+            {n.domain ? " · " + n.domain : ""}　{clock(n.time)}
+          </span>
+          {stage && (
+            <span className={"stage-tag " + (n.public ? "pub" : "")}>
+              {n.public ? <Eye size={12} /> : <LockKeyhole size={12} />}
+              {stage}
+            </span>
+          )}
         </small>
+        {n.title && <strong className="entry-title">{n.title}</strong>}
+        {n.takeaway && <p className="entry-takeaway">定见：{n.takeaway}</p>}
         <p>{n.body}</p>
         {n.source && <small>来自 · {n.source}</small>}
       </button>
     );
   }
-  const shown = articles.filter(
+
+  const openQuestions = s.notes.filter(
+    (n) => n.kind === "问题" && !n.takeaway?.trim() && !n.outcome?.trim(),
+  );
+  const settledJudgments = s.notes.filter(
+    (n) => !!n.takeaway?.trim() || n.kind === "观点",
+  );
+  const publicCount = s.notes.filter((n) => n.public === true).length;
+
+  const shown = allArticles.filter(
     (a) =>
       filter === "全部" ||
       a.tag === filter ||
+      (filter === "私人藏书" && !!a.customId) ||
       (filter === "已收藏" && s.stars.includes(a.title)),
   );
-  const notes = s.notes.filter(
-    (n) => kindFilter === "全部" || n.kind === kindFilter,
-  );
+  const notes = s.notes.filter((n) => {
+    if (kindFilter === "全部") return true;
+    if (kindFilter === "待验证")
+      return n.kind === "问题" && !n.takeaway?.trim() && !n.outcome?.trim();
+    if (kindFilter === "已公开") return n.public === true;
+    return n.kind === kindFilter;
+  });
+
   const [ci, li] = lesson,
     c = courses[ci],
     key = ci + "-" + li;
   const arrangement = [
-    [3, 2, 5, 0, 1, 4],
-    [0, 1, 2, 3, 4, 5],
-    [4, 1, 0, 2, 5, 3],
+    [7, 3, 5, 2, 6, 0],
+    [0, 6, 1, 2, 7, 4],
+    [4, 6, 1, 0, 2, 3],
   ][pace];
   const ids = courses
     .map((_, i) => i)
@@ -520,13 +768,47 @@ function Study({ username }: { username: string }) {
         Number(completed(b) % 3 > 0) - Number(completed(a) % 3 > 0) ||
         completed(a) - completed(b),
     );
+  const proIds = ids.filter((i) => professionalCourses.has(courses[i][0]));
+  const humIds = ids.filter((i) => !professionalCourses.has(courses[i][0]));
+
   const match = (txt: string) =>
     txt.toLowerCase().includes(query.trim().toLowerCase());
   const hits = [
-    ...articles.filter((a) => match(JSON.stringify(a))).map(item),
+    ...allArticles.filter((a) => match(JSON.stringify(a))).map(item),
     ...ids.filter((i) => match(courses[i].join(" "))).map(course),
-    ...s.notes.filter((n) => match(n.body + n.source + n.kind)).map(note),
+    ...s.notes
+      .filter((n) =>
+        match(
+          [
+            n.title,
+            n.body,
+            n.takeaway,
+            n.hypothesis,
+            n.outcome,
+            n.source,
+            n.kind,
+            n.domain,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        ),
+      )
+      .map(note),
   ];
+
+  const draftSettled = draft
+    ? settled(
+        {
+          time: draft.createdAt ?? draft.time,
+          createdAt: draft.createdAt ?? draft.time,
+        },
+        now.getTime(),
+      )
+    : false;
+  const previouslyPublic = draft
+    ? !!s.notes.find((n) => n.id === draft.id)?.public
+    : false;
+
   return (
     <div
       className={"shell " + (mini ? "mini " : "") + (mobile ? "mobile" : "")}
@@ -562,6 +844,13 @@ function Study({ username }: { username: string }) {
         <div className="bamboo" />
         <div className="foot">
           <button
+            title="预览公开前庭"
+            onClick={() => setPreviewCourtyard(true)}
+          >
+            <Eye />
+            <span>公开前庭</span>
+          </button>
+          <button
             title="设置"
             className={page === 6 ? "current" : ""}
             onClick={() => go(6)}
@@ -596,7 +885,7 @@ function Study({ username }: { username: string }) {
           >
             <Menu />
           </button>
-          <strong>{pages[page]}</strong>
+          <strong>{pages[page]} · 内院</strong>
           <div className="grow" />
           <button
             aria-label="搜索"
@@ -610,9 +899,17 @@ function Study({ username }: { username: string }) {
             <span>搜索知行</span>
             <kbd>⌘ K</kbd>
           </button>
+          <button
+            className="plain desktop"
+            title="查看外人看到的公开前庭"
+            onClick={() => setPreviewCourtyard(true)}
+          >
+            <Eye size={16} />
+            前庭
+          </button>
           <button className="primary" onClick={() => record()}>
             <Plus size={17} />
-            快速记录
+            记问题 / 思考
           </button>
         </header>
         <div className="inner" key={page}>
@@ -627,7 +924,7 @@ function Study({ username }: { username: string }) {
                 </div>
                 <h1>
                   {greeting}，{s.name}
-                  <span className="seal">日新</span>
+                  <span className="seal">从容</span>
                 </h1>
                 <div className="poem">
                   {verse} <small>—— {poet}</small>
@@ -644,9 +941,9 @@ function Study({ username }: { username: string }) {
                           save(
                             { day, pace: i },
                             [
-                              "约 10 分钟 · 轻松练习",
-                              "约 30 分钟 · 专注一个主题",
-                              "约 60 分钟 · 动手验证",
+                              "约 10 分钟 · 读一首词或留一个问题，不必求满",
+                              "约 30 分钟 · 专注一个主题，留白思考",
+                              "约 60 分钟 · 挑一个旧假设动手证伪与复盘",
                             ][i],
                           );
                         }}
@@ -656,6 +953,13 @@ function Study({ username }: { username: string }) {
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() => record("日常节奏觉察", undefined, "节奏")}
+                  >
+                    <Hourglass size={15} />
+                    慢半拍 · 节奏觉察
+                  </button>
                 </div>
               </section>
               <div className="columns">
@@ -664,7 +968,7 @@ function Study({ username }: { username: string }) {
                     <div className="row spread">
                       <h2>
                         <CalendarDays />
-                        今日练习
+                        今日研习
                       </h2>
                       <select
                         aria-label="更换今日学习方向"
@@ -675,16 +979,16 @@ function Study({ username }: { username: string }) {
                           })
                         }
                       >
-                        {courses.map(([name], i) => (
-                          <option key={name} value={i}>
-                            {name}
+                        {courses.map(([courseName], i) => (
+                          <option key={courseName} value={i}>
+                            {courseName}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div className="daily-meta" aria-live="polite">
                       {today.weekend ? "周末" : hour >= 18 ? "今晚" : "今天"} ·
-                      约 {today.minutes} 分钟
+                      建议 {today.minutes} 分钟（尽兴即止，无需补打卡）
                       {today.review
                         ? " · 重温"
                         : today.completed
@@ -696,9 +1000,9 @@ function Study({ username }: { username: string }) {
                     <p className="daily-guide">
                       {
                         [
-                          "挑一个细节试一试。今天做到这里就好。",
-                          "练习 20 分钟，留 10 分钟用自己的话写下来。",
-                          "练习 30 分钟，换个例子再试 20 分钟，最后用 10 分钟比较两次结果。",
+                          "挑一个细节体会即可。松弛一点，今天做到这里就好。",
+                          "研习 20 分钟，留 10 分钟合上材料写自己的独立判断。",
+                          "先写先验假设，再用两个反例对照验证，诚实记录复盘。",
                         ][pace]
                       }
                     </p>
@@ -719,11 +1023,37 @@ function Study({ username }: { username: string }) {
                       </button>
                     </div>
                   </section>
+
+                  {openQuestions.length > 0 && (
+                    <section className="box open-questions">
+                      <div className="row spread">
+                        <h2>
+                          <Brain />
+                          待验证的旧问题（{openQuestions.length}）
+                        </h2>
+                        <button
+                          className="link"
+                          onClick={() => {
+                            go(3);
+                            setKindFilter("待验证");
+                          }}
+                        >
+                          去推演闭环
+                          <ChevronRight size={15} />
+                        </button>
+                      </div>
+                      <p className="muted">
+                        发现问题 → 提出验证思路 → 诚实复盘 → 凝练成定见
+                      </p>
+                      {openQuestions.slice(0, 2).map(note)}
+                    </section>
+                  )}
+
                   <section className="box selected">
                     <div className="row spread">
                       <h2>
                         <Compass />
-                        今日精选
+                        今日选读
                       </h2>
                       <button
                         className="link"
@@ -737,16 +1067,18 @@ function Study({ username }: { username: string }) {
                       .slice(rotation, rotation + 3)
                       .map((i) => item(articles[i]))}
                     <button className="more" onClick={() => go(1)}>
-                      探索更多内容 <ArrowRight size={15} />
+                      探索全部选读与私人藏书 <ArrowRight size={15} />
                     </button>
                   </section>
+
                   <section className="box">
-                    {heading("最近思考", 3)}
+                    {heading("最近思考与定见", 3)}
                     {s.notes.length ? (
                       s.notes.slice(0, 2).map(note)
                     ) : (
                       <button className="entry" onClick={() => record()}>
-                        <PenLine size={16} /> 记下此刻的想法…
+                        <PenLine size={16} />{" "}
+                        记下一个真问题，或一段不想人云亦云的观察…
                       </button>
                     )}
                   </section>
@@ -754,111 +1086,160 @@ function Study({ username }: { username: string }) {
                 <div className="stack">
                   {chatBox()}
                   <section className="box">
-                    {heading("继续学习", 2)}
-                    {ids.slice(0, 3).map(course)}
+                    {heading("修身与跨界路径", 2)}
+                    {ids.slice(0, 4).map(course)}
                   </section>
                 </div>
               </div>
             </>
           )}
+
           {page === 1 && (
             <section className="box">
-              <h2>感知世界</h2>
-              <p className="muted">专题短读 · 内置选编，非实时资讯</p>
+              <div className="row spread">
+                <h2>感知世界</h2>
+                <button className="plain" onClick={() => open("addArticle")}>
+                  <Plus size={16} />
+                  收入藏书
+                </button>
+              </div>
+              <p className="muted">
+                内置选编与你的私人藏书（历史、社会经济学、宋词古诗、AI
+                与商业案例），仅内院可见。
+              </p>
               {tabs(tags, filter, tag)}
               {shown.map(item)}
               {!shown.length && (
-                <p>点击文章旁的书签，把想再读的内容留在这里。</p>
+                <p>当前分类暂无内容。可点击右上角“收入藏书”添入常读篇章。</p>
               )}
             </section>
           )}
+
           {page === 2 && (
-            <section className="box">
-              <h2>学习路径</h2>
-              <p className="muted">
-                每个方向有三次练习。选一个主题，从上次停下的地方继续。
-              </p>
-              <div className="tracks">{ids.map(course)}</div>
-            </section>
+            <div className="stack">
+              <section className="box">
+                <h2>专业锤炼 · 技术 × 产品 × 商业</h2>
+                <p className="muted">
+                  训练发现问题、设计对照实验、计算商业账与看穿二阶效应的判断力。
+                </p>
+                <div className="tracks">{proIds.map(course)}</div>
+              </section>
+              <section className="box">
+                <h2>精神涵泳 · 读史、诗词、写作与语言</h2>
+                <p className="muted">
+                  无用之用，方为大用。此处不赶进度、不设期限，兴至而读，尽兴即止。
+                </p>
+                <div className="tracks">{humIds.map(course)}</div>
+              </section>
+            </div>
           )}
+
           {page === 3 && (
             <section className="box">
               <div className="row spread">
-                <h2>我的思考</h2>
-                <button className="link" onClick={() => record()}>
-                  <PenLine size={16} />
-                  写一笔
-                </button>
+                <h2>我的思考 · 判断力锻造炉</h2>
+                <div className="row" style={{ gap: 10 }}>
+                  <button
+                    className="plain"
+                    onClick={() => record("日常节奏觉察", undefined, "节奏")}
+                  >
+                    <Hourglass size={15} />
+                    节奏觉察
+                  </button>
+                  <button className="primary" onClick={() => record()}>
+                    <PenLine size={15} />
+                    记一笔
+                  </button>
+                </div>
               </div>
-              {tabs(["全部", ...kinds], kindFilter, setKindFilter)}
+              <p className="muted">
+                草稿、假设与失败复盘默认锁在内院；经验证与隔夜沉淀的定见、诗文，可择优陈列于公开前庭。
+              </p>
+              {tabs(
+                ["全部", ...kinds, "待验证", "已公开"],
+                kindFilter,
+                setKindFilter,
+              )}
               {notes.map(note)}
               {!notes.length && (
                 <div className="empty">
                   <Feather />
-                  <p>什么问题，值得过一周再想一次？</p>
+                  <p>什么问题值得你亲自验证，而不是人云亦云？</p>
                   <button className="primary" onClick={() => record()}>
-                    记录想法
+                    记录第一个真问题
                   </button>
                 </div>
               )}
             </section>
           )}
+
           {page === 4 && (
             <div className="stack">
               <section className="box">
-                <h2>成长足迹</h2>
+                <h2>修身与沉淀</h2>
+                <p className="muted">
+                  不追求刷满待办数字，只看是否留下了经得起推敲的判断与从容的心境。
+                </p>
                 <div className="stats">
                   {[
-                    s.read.length,
-                    s.done.length,
+                    settledJudgments.length,
+                    openQuestions.length,
+                    publicCount,
                     s.notes.length,
-                    s.stars.length,
                   ].map((v, i) => (
                     <div key={i}>
                       <strong>{v}</strong>
                       {
                         [
-                          "读过的文章",
-                          "完成的练习",
-                          "留下的思考",
-                          "收藏的内容",
+                          "已凝练的定见",
+                          "待验证的问题",
+                          "前庭公开篇章",
+                          "内院累计记录",
                         ][i]
                       }
                     </div>
                   ))}
                 </div>
-                <h3>本周回顾</h3>
+                <h3>周期自省：勇气与松弛</h3>
                 <p>
-                  过去七天留下了{" "}
+                  过去七天你在内院留下了{" "}
                   {
                     s.notes.filter((n) => now.getTime() - n.time < 604800000)
                       .length
                   }{" "}
-                  条思考。哪一个想法已经进入你的工作或生活？
+                  条记录。本周有没有承认并修正过一次误判？有没有哪件事因为你刻意“慢半拍”反而处理得更从容？
                 </p>
-                <button
-                  className="primary"
-                  onClick={() => {
-                    record();
-                    setDraft((d) => d && { ...d, kind: "复盘" });
-                  }}
-                >
-                  写下复盘
-                </button>
+                <div className="row daily-actions">
+                  <button
+                    className="primary"
+                    onClick={() => record("每周判断力复盘", undefined, "复盘")}
+                  >
+                    写下判断力复盘
+                  </button>
+                  <button
+                    className="plain"
+                    onClick={() =>
+                      record("每周节奏与沟通复盘", undefined, "节奏")
+                    }
+                  >
+                    写下节奏与沟通觉察
+                  </button>
+                </div>
               </section>
               <section className="box">
-                <h2>学习进度</h2>
+                <h2>跨界研习足迹</h2>
                 {ids.map(course)}
               </section>
             </div>
           )}
+
           {page === 5 && (
             <div className="stack">
               {chatBox(true)}
               {s.chat.length > 0 && (
                 <section className="box">
                   <div className="row spread">
-                    <h2>对话记录</h2>
+                    <h2>推演记录</h2>
                     <button
                       className="link"
                       onClick={() =>
@@ -879,33 +1260,85 @@ function Study({ username }: { username: string }) {
               )}
             </div>
           )}
+
           {page === 6 && (
             <div className="stack">
               <Account username={username} />
-              {modelConfig && (
-                <ModelSettings info={modelConfig} changed={setModelConfig} />
-              )}
               <section className="box settings">
-                <h2>个人设置</h2>
+                <div className="row spread">
+                  <h2>公开前庭与个人名片</h2>
+                  <button
+                    className="plain"
+                    onClick={() => setPreviewCourtyard(true)}
+                  >
+                    <Eye size={16} />
+                    预览公开前庭
+                  </button>
+                </div>
+                <p>
+                  访客未登录时只看到前庭名片、长期母题与你主动设为“公开”的定见/诗文，无任何社交评论干扰。
+                </p>
                 <label>
-                  你的称呼
+                  你的称呼（前庭与书房共用）
                   <input
                     maxLength={12}
                     value={name}
                     onChange={(e) => rename(e.target.value)}
                   />
                 </label>
+                <label>
+                  前庭治学与行事自述（240 字内）
+                  <textarea
+                    rows={3}
+                    maxLength={240}
+                    className="settings-textarea"
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                  />
+                </label>
+                <label>
+                  长期探索母题（用中文逗号分隔，最多 12 项）
+                  <input
+                    className="settings-wide-input"
+                    maxLength={320}
+                    value={themesText}
+                    onChange={(e) => setThemesText(e.target.value)}
+                  />
+                </label>
                 <button
                   disabled={!name.trim()}
                   className="primary"
-                  onClick={() => save({ name: name.trim() }, "已更新称呼")}
+                  onClick={() => {
+                    const parsedThemes = themesText
+                      .split(/[，,、\n]+/)
+                      .map((t) => t.trim().slice(0, 40))
+                      .filter(Boolean)
+                      .slice(0, 12);
+                    void save(
+                      {
+                        name: name.trim(),
+                        bio: bio.trim() || defaultBio,
+                        themes: parsedThemes.length
+                          ? parsedThemes
+                          : defaultThemes,
+                      },
+                      "已更新前庭名片与称呼",
+                    );
+                  }}
                 >
-                  保存称呼
+                  保存名片设置
                 </button>
-                <h3>本机数据</h3>
+              </section>
+
+              {modelConfig && (
+                <ModelSettings info={modelConfig} changed={setModelConfig} />
+              )}
+
+              <section className="box settings">
+                <h2>本机数据与备份</h2>
                 <p>
-                  笔记、偏好、阅读进度和最近 80 次问答存储在本机 SQLite
-                  数据库。导出文件包含私人内容，请妥善保管。
+                  全部笔记、私人藏书、阅读进度和最近 80 次推演存储在本机 SQLite
+                  数据库。导出文件包含私密内院内容，请妥善保管。
                 </p>
                 <button
                   className="plain"
@@ -929,6 +1362,7 @@ function Study({ username }: { username: string }) {
           )}
         </div>
       </main>
+
       {modal && (
         <Modal
           key={modal}
@@ -936,9 +1370,10 @@ function Study({ username }: { username: string }) {
             (
               {
                 search: "搜索知行",
-                read: "专题短读 · " + article.tag,
-                note: draft?.id ? "编辑记录" : "快速记录",
+                read: "专题研读 · " + article.tag,
+                note: draft?.id ? "推演与修订" : "记录问题与思考",
                 lesson: c[0],
+                addArticle: "收入私人藏书",
               } as Record<string, string>
             )[modal]
           }
@@ -949,21 +1384,105 @@ function Study({ username }: { username: string }) {
               <input
                 type="search"
                 autoFocus
-                placeholder="搜索文章、学习路径与笔记"
+                placeholder="搜索藏书、学习路径、问题与定见"
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />
               {hits.length ? hits : <p>没有匹配的内容，换个关键词试试。</p>}
             </>
           )}
+
+          {modal === "addArticle" && (
+            <div className="note-form">
+              <div className="note-grid">
+                <input
+                  autoFocus
+                  maxLength={120}
+                  placeholder="篇名（如：《史记·货殖列传》节选 / 定风波 / 定价实验报告）"
+                  value={bookDraft.title}
+                  onChange={(e) =>
+                    setBookDraft({ ...bookDraft, title: e.target.value })
+                  }
+                />
+                <input
+                  maxLength={24}
+                  placeholder="分类标签（如：历史与经济）"
+                  value={bookDraft.tag}
+                  onChange={(e) =>
+                    setBookDraft({ ...bookDraft, tag: e.target.value })
+                  }
+                />
+              </div>
+              <input
+                maxLength={200}
+                placeholder="一句话导读（选填）"
+                value={bookDraft.desc}
+                onChange={(e) =>
+                  setBookDraft({ ...bookDraft, desc: e.target.value })
+                }
+              />
+              <textarea
+                maxLength={12000}
+                placeholder="粘贴或写下正文，按换行分段…"
+                value={bookDraft.text}
+                onChange={(e) =>
+                  setBookDraft({ ...bookDraft, text: e.target.value })
+                }
+              />
+              <input
+                maxLength={240}
+                placeholder="留给自己的思考题（选填，如：这段史料背后的利益结构是什么？）"
+                value={bookDraft.ask}
+                onChange={(e) =>
+                  setBookDraft({ ...bookDraft, ask: e.target.value })
+                }
+              />
+              <div className="row spread">
+                <small>私人藏书仅存于内院，不会对外公开</small>
+                <button
+                  className="primary"
+                  disabled={!bookDraft.title.trim() || !bookDraft.text.trim()}
+                  onClick={storeCustomArticle}
+                >
+                  保存至藏书
+                </button>
+              </div>
+            </div>
+          )}
+
           {modal === "read" && (
             <article>
               <h2>
                 {article.title}
-                {star(article)}
+                <span className="row" style={{ gap: 6 }}>
+                  {article.customId && (
+                    <button
+                      className="icon"
+                      title="移出藏书"
+                      aria-label="移出藏书"
+                      onClick={async () => {
+                        if (
+                          confirm("从私人藏书中移除这篇材料？") &&
+                          (await save(
+                            {
+                              library: (s.library || []).filter(
+                                (x) => x.id !== article.customId,
+                              ),
+                            },
+                            "已移出藏书",
+                          ))
+                        )
+                          open("");
+                      }}
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                  {star(article)}
+                </span>
               </h2>
-              {article.body.map((p) => (
-                <p key={p}>{p}</p>
+              {article.body.map((p, idx) => (
+                <p key={idx}>{p}</p>
               ))}
               <blockquote>{article.ask}</blockquote>
               <div className="row actions">
@@ -972,7 +1491,7 @@ function Study({ username }: { username: string }) {
                   onClick={() => record(article.title)}
                 >
                   <PenLine size={16} />
-                  写下思考
+                  写下问题 / 思考
                 </button>
                 <button
                   className="plain"
@@ -982,60 +1501,228 @@ function Study({ username }: { username: string }) {
                   }}
                 >
                   <Sparkles size={16} />
-                  与知行讨论
+                  与知行推演
                 </button>
               </div>
               {s.notes.filter((n) => n.source === article.title).map(note)}
             </article>
           )}
+
           {modal === "note" && draft && (
-            <>
-              {tabs(kinds, draft.kind, (kind) => setDraft({ ...draft, kind }))}
-              {draft.source && <p>来自 · {draft.source}</p>}
+            <div className="note-form">
+              {tabs(kinds, draft.kind, (kind) => {
+                setDraft({ ...draft, kind });
+                if (["问题", "观点", "复盘"].includes(kind)) setShowChain(true);
+              })}
+              {draft.source && <small>关联出处 · {draft.source}</small>}
+
+              {draft.kind === "节奏" && (
+                <p className="daily-guide">
+                  慢半拍觉察：此刻急着推进或想催进度的事，哪一步是真正阻塞全局的瓶颈，哪一步只是“想马上划掉清单”的急性子惯性？如果缓半天，用对齐边界代替催促，该怎么开口？
+                </p>
+              )}
+              {draft.kind === "诗文" && (
+                <p className="daily-guide">
+                  宋词古意或短诗散文：先克制形容心情的词，只写景物、动作与留白；放一晚再读出声，删掉多余的解释。
+                </p>
+              )}
               {draft.kind === "复盘" && draft.source === today.source && (
                 <p className="daily-guide">{reflectionPrompt}</p>
               )}
+
+              <div className="note-grid">
+                <input
+                  maxLength={120}
+                  placeholder={
+                    draft.kind === "诗文"
+                      ? "篇名 / 词牌（选填）"
+                      : "一句话标题（选填，公开到前庭时作为题目）"
+                  }
+                  value={draft.title || ""}
+                  onChange={(e) =>
+                    setDraft({ ...draft, title: e.target.value })
+                  }
+                />
+                <select
+                  aria-label="所属领域"
+                  value={draft.domain || domains[0]}
+                  onChange={(e) =>
+                    setDraft({ ...draft, domain: e.target.value })
+                  }
+                >
+                  {domains.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <textarea
                 autoFocus
                 maxLength={12000}
-                placeholder="此刻，想记下什么？"
+                placeholder={
+                  draft.kind === "问题"
+                    ? "把发现的真问题写具体：现象是什么？常规解释哪里站不住脚？"
+                    : "写下你的核心观察与论证（Ctrl/⌘ + Enter 快速存入内院）…"
+                }
                 value={draft.body}
                 onChange={(e) => setDraft({ ...draft, body: e.target.value })}
                 onKeyDown={(e) => {
                   if ((e.metaKey || e.ctrlKey) && e.key === "Enter")
-                    storeNote();
+                    void storeNote();
                 }}
               />
-              <div className="row spread">
-                <small>{draft.body.length} 字</small>
-                {draft.id && (
-                  <button
-                    className="icon"
-                    title="删除记录"
-                    onClick={async () => {
-                      if (
-                        confirm("确定删除这条记录？") &&
-                        (await save(
-                          { notes: s.notes.filter((x) => x.id !== draft.id) },
-                          "记录已删除",
-                        ))
-                      )
-                        open("");
-                    }}
-                  >
-                    <Trash2 />
-                  </button>
+
+              <button
+                type="button"
+                className="link chain-toggle"
+                onClick={() => setShowChain(!showChain)}
+              >
+                <Layers size={14} />
+                {showChain
+                  ? "收起判断力闭环（验证思路 · 诚实复盘 · 一句话定见）"
+                  : "展开判断力闭环（验证思路 · 诚实复盘 · 一句话定见）"}
+              </button>
+
+              {showChain && (
+                <div className="judgment-chain">
+                  <label>
+                    <span>
+                      验证思路 / 先验假设{" "}
+                      <small>（仅留内院，可从技术·产品·商业设证伪条件）</small>
+                    </span>
+                    <textarea
+                      rows={2}
+                      maxLength={4000}
+                      placeholder="我的假设是什么？用什么最小实验或数据能推翻它？"
+                      value={draft.hypothesis || ""}
+                      onChange={(e) =>
+                        setDraft({ ...draft, hypothesis: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    <span>
+                      实践结果与诚实复盘{" "}
+                      <small>（仅留内院，猜错了也坦然记下原因）</small>
+                    </span>
+                    <textarea
+                      rows={2}
+                      maxLength={4000}
+                      placeholder="验证结果如何？哪里判断准了，哪里被现实打脸了？"
+                      value={draft.outcome || ""}
+                      onChange={(e) =>
+                        setDraft({ ...draft, outcome: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    <span>
+                      一句话定见{" "}
+                      <small>（一针见血的结论；若公开，将作为前庭提要）</small>
+                    </span>
+                    <input
+                      maxLength={600}
+                      placeholder="删掉所有铺垫，把最终结论浓缩成一两句有分量的话"
+                      value={draft.takeaway || ""}
+                      onChange={(e) =>
+                        setDraft({ ...draft, takeaway: e.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div className="publish-panel">
+                <label className="publish-check">
+                  <input
+                    type="checkbox"
+                    checked={!!draft.public}
+                    onChange={(e) =>
+                      setDraft({ ...draft, public: e.target.checked })
+                    }
+                  />
+                  <span>
+                    陈列至「公开前庭」
+                    <small>
+                      （仅公开标题、一句话定见与正文；验证思路与失败复盘永留内院）
+                    </small>
+                  </span>
+                </label>
+
+                {draft.public && !draftSettled && !previouslyPublic && (
+                  <div className="settle-box">
+                    <p>
+                      <Hourglass size={14} />
+                      <strong>慢半拍 · 隔夜沉淀提示：</strong>
+                      这条记录写下尚不足 12
+                      小时。建议先存入内院放一晚，隔日重读、删去三句多余解释后再公开，让说出去的每句话都有分量。
+                    </p>
+                    <label className="publish-check">
+                      <input
+                        type="checkbox"
+                        checked={overrideSettle}
+                        onChange={(e) => setOverrideSettle(e.target.checked)}
+                      />
+                      <span>这是已反复推敲成熟的旧作/定稿，确认直接公开</span>
+                    </label>
+                  </div>
                 )}
-                <button
-                  className="primary"
-                  disabled={!draft.body.trim()}
-                  onClick={storeNote}
-                >
-                  保存记录
-                </button>
               </div>
-            </>
+
+              <div className="row spread">
+                <small>
+                  {draft.body.length} 字 ·{" "}
+                  {draft.public ? "公开于前庭" : "私密存内院"}
+                </small>
+                <div className="row" style={{ gap: 8 }}>
+                  {draft.id && (
+                    <button
+                      className="icon"
+                      title="删除记录"
+                      onClick={async () => {
+                        if (
+                          confirm("确定删除这条记录？") &&
+                          (await save(
+                            { notes: s.notes.filter((x) => x.id !== draft.id) },
+                            "记录已删除",
+                          ))
+                        )
+                          open("");
+                      }}
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                  {draft.public && !draftSettled && !previouslyPublic && (
+                    <button
+                      type="button"
+                      className="plain"
+                      disabled={!draft.body.trim()}
+                      onClick={() => void storeNote(true)}
+                    >
+                      先存内院沉淀
+                    </button>
+                  )}
+                  <button
+                    className="primary"
+                    disabled={
+                      !draft.body.trim() ||
+                      (!!draft.public &&
+                        !draftSettled &&
+                        !previouslyPublic &&
+                        !overrideSettle)
+                    }
+                    onClick={() => void storeNote()}
+                  >
+                    {draft.public ? "定稿并公开" : "保存至内院"}
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
+
           {modal === "lesson" && (
             <article>
               {tabs(
@@ -1053,10 +1740,16 @@ function Study({ username }: { username: string }) {
               <div className="row actions">
                 <button
                   className="plain"
-                  onClick={() => record(c[0] + " · " + c[1 + 2 * li])}
+                  onClick={() =>
+                    record(
+                      c[0] + " · " + c[1 + 2 * li],
+                      undefined,
+                      professionalCourses.has(c[0]) ? "复盘" : "诗文",
+                    )
+                  }
                 >
                   <PenLine size={16} />
-                  写笔记
+                  写思考 / 习作
                 </button>
                 <button
                   className="primary"
@@ -1069,14 +1762,14 @@ function Study({ username }: { username: string }) {
                           focus: c[0],
                           plan: today.plan,
                         },
-                        "练习已完成",
+                        "已记录研习足迹",
                       )
                     )
                       open("");
                   }}
                 >
                   <Check size={16} />
-                  {s.done.includes(key) ? "已完成" : "完成练习"}
+                  {s.done.includes(key) ? "已研习" : "完成本节研习"}
                 </button>
               </div>
               {s.notes
@@ -1090,6 +1783,7 @@ function Study({ username }: { username: string }) {
           )}
         </Modal>
       )}
+
       {status === "conflict" ? (
         <button className="toast" onClick={() => location.reload()}>
           其他页面已更新。请保留草稿后点此刷新

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
+  ArrowLeft,
   ArrowRight,
   ChevronDown,
   Eye,
@@ -8,6 +9,7 @@ import {
   LogOut,
   UserRound,
 } from "lucide-react";
+import { Courtyard } from "./courtyard";
 import "./access.css";
 
 type Identity =
@@ -157,6 +159,7 @@ export function Access({
   children: (username: string) => ReactNode;
 }) {
   const [identity, set] = useState<Identity>({ mode: "loading" });
+  const [gate, showGate] = useState(false);
   useEffect(() => {
     let version = 0;
     async function check() {
@@ -178,6 +181,7 @@ export function Access({
     }
     function expired() {
       version++;
+      showGate(true);
       set({ mode: "login" });
     }
     check();
@@ -197,6 +201,8 @@ export function Access({
   if (identity.mode === "loading")
     return <div className="loading">{brand}</div>;
   const setup = identity.mode === "setup";
+  if (!setup && identity.mode !== "error" && !gate)
+    return <Courtyard brand={brand} onEnterStudy={() => showGate(true)} />;
   return (
     <div className="access">
       <div className="access-card">
@@ -209,6 +215,16 @@ export function Access({
           </div>
         </div>
         <section className="access-body" aria-labelledby="access-title">
+          {!setup && identity.mode !== "error" && (
+            <button
+              type="button"
+              className="link access-back"
+              onClick={() => showGate(false)}
+            >
+              <ArrowLeft size={15} />
+              返回公开前庭
+            </button>
+          )}
           {identity.mode === "error" || identity.mode === "locked" ? (
             <>
               <h1 id="access-title">
@@ -216,7 +232,7 @@ export function Access({
               </h1>
               <p>
                 {identity.mode === "locked"
-                  ? "请先在本机创建私人账号，再通过域名访问知行。"
+                  ? "请先在本机创建私人账号，再通过域名进入私密内院。"
                   : "请确认知行正在运行，并检查访问地址。"}
               </p>
               <button className="plain" onClick={() => location.reload()}>
@@ -225,11 +241,11 @@ export function Access({
             </>
           ) : (
             <>
-              <h1 id="access-title">{setup ? "创建私人账号" : "欢迎回来"}</h1>
+              <h1 id="access-title">{setup ? "创建私人账号" : "步入内院"}</h1>
               <p>
                 {setup
-                  ? "首次使用只需设置一次。已有笔记、学习进度和模型配置都会保留。"
-                  : "登录你的个人书房，继续上次的阅读与思考。"}
+                  ? "首次使用只需设置一次。外人访问仅见公开前庭，未公开的笔记、推演和模型配置仅你可见。"
+                  : "登录你的个人书房，继续未决的问题、复盘与涵泳。"}
               </p>
               <Credentials
                 key={identity.mode}

@@ -69,6 +69,10 @@ try {
     401,
     "workspace must require login before first setup",
   );
+  const publicUrl = base + "/api/public";
+  const initialPublic = await fetch(publicUrl);
+  assert.equal(initialPublic.status, 200);
+  assert.deepEqual((await initialPublic.json()).entries, []);
   const anon = { "Content-Type": "application/json", Origin: base };
   const authUrl = base + "/api/auth";
   const home = await fetch(base);
@@ -142,16 +146,44 @@ try {
     });
   const next = {
     ...state,
+    bio: "少言，求实，知行合一。",
+    themes: ["技术×产品×商业", "历史与社会经济学"],
     plan: { day: "2026-12-12", course: 1, lesson: 1, review: false },
     stars: ["收藏"],
     done: ["1-1"],
+    library: [
+      {
+        id: "lib1",
+        title: "内院私密藏书",
+        tag: "历史与经济",
+        desc: "不对外公开",
+        body: ["仅内院可见的藏书正文"],
+        ask: "思考题",
+        time: Date.now(),
+      },
+    ],
     notes: [
       {
         id: "n1",
         body: "仅存本机的笔记",
+        hypothesis: "仅存内院的先验假设",
+        outcome: "仅存内院的失败复盘",
         kind: "观点",
         source: "阅读",
         time: Date.now(),
+      },
+      {
+        id: "n2",
+        title: "公开前庭定见",
+        domain: "技术×商业",
+        takeaway: "先看激励方向，再谈执行快慢。",
+        hypothesis: "不外露的内部假设",
+        outcome: "不外露的内部复盘",
+        body: "经过验证与隔夜沉淀后的公开正文。",
+        kind: "观点",
+        source: "",
+        time: Date.now(),
+        public: true,
       },
     ],
   };
@@ -167,6 +199,14 @@ try {
     ...next,
     rev: 1,
   });
+  const pubAfterSave = await (await fetch(publicUrl)).json();
+  assert.equal(pubAfterSave.bio, "少言，求实，知行合一。");
+  assert.equal(pubAfterSave.entries.length, 1);
+  assert.equal(pubAfterSave.entries[0].title, "公开前庭定见");
+  assert.doesNotMatch(
+    JSON.stringify(pubAfterSave),
+    /仅存本机的笔记|仅存内院|不外露|内院私密藏书|仅内院可见/,
+  );
   provider.listen(0, "127.0.0.1");
   await once(provider, "listening");
   const config = {

@@ -63,6 +63,11 @@
   align-self: center;
   min-width: 0;
 }
+.access-back {
+  margin-bottom: 18px;
+  color: var(--pine);
+  font-weight: 500;
+}
 .access-body h1 {
   font-size: 31px;
   margin: 0 0 10px;
