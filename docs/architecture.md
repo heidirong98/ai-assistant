@@ -4,6 +4,8 @@
 
 ```mermaid
 flowchart LR
+    UI --> Auth["/api/auth"]
+    Auth --> DB
     UI[浏览器工作台] --> Static[内置专题与练习]
     UI --> State["/api/state"]
     UI --> Chat["/api/chat"]
@@ -26,16 +28,21 @@ flowchart LR
 | [lib/guide.ts](../lib/guide.ts) | 按问题与文章标题分配角色，选择本地引导 |
 | [lib/state.ts](../lib/state.ts)、[lib/store.ts](../lib/store.ts) | 数据类型、请求校验、SQLite 建表和版本检查 |
 | [app/model-settings.tsx](../app/model-settings.tsx) | 选择服务商、测试连接、保存或停用配置 |
-| [lib/server.ts](../lib/server.ts) | 本机请求来源和内容类型检查 |
+| [app/access.tsx](../app/access.tsx)、[lib/auth.ts](../lib/auth.ts) | 账号初始化、登录、改密、退出、会话管理 |
+| [lib/server.ts](../lib/server.ts) | 校验请求来源、内容类型和私有接口的会话 |
 | [lib/model.ts](../lib/model.ts) | 服务端配置读写、地址校验、密钥隔离、模型请求与错误处理 |
 | [tests](../tests) | 存储、分流和模型单元测试，使用临时数据库与模拟服务的生产接口测试 |
 
 ## 数据流和 API
 
-服务仅监听本机 127.0.0.1，默认端口 3210。请求的 Host 仅允许 localhost 或 127.0.0.1。带有 Origin 的请求必须来自相同的本机 HTTP 地址，写入使用 application/json。当前没有多用户鉴权。
+服务仅监听本机 127.0.0.1，默认端口 3210。默认 Host 仅允许 localhost 或 127.0.0.1。写入必须携带同源 Origin 并使用 application/json。指定 `ZHIXING_ORIGIN` 时仅接受对应 HTTPS 域名，禁用首次创建账号。工作区、问答和模型接口分别在服务端检查会话，未登录返回 401。
+
+旧库保留 workspace 表，新增独立的 owner 和 sessions 表。单账号密码使用随机盐和 scrypt 派生，数据库仅保留盐及摘要。浏览器使用 HttpOnly、SameSite=Strict 的随机会话 Cookie，域名模式增加 Secure 和 __Host- 前缀。服务端只存令牌摘要，有效期 7 天。退出只撤销当前会话，修改密码会清除旧会话并签发新会话。每分钟连续失败 5 次后临时限流。
 
 | 请求 | 数据与返回值 | 失败时的处理 |
 | --- | --- | --- |
+| [GET /api/auth](../app/api/auth/route.ts) | 返回 setup、locked、login 或 ready。仅已登录时返回账号名 | locked 表示需要先在本机初始化 |
+| [POST /api/auth](../app/api/auth/route.ts) | action 为 setup、login、password 或 logout。改密需会话和当前密码 | 401 表示凭据无效，409 表示账号状态冲突，429 表示需稍后再试 |
 | [GET /api/state](../app/api/state/route.ts) | 返回 state、online 与 modelConfig，online 表示已启用模型 | 本地服务不可用时提示重新加载 |
 | [PUT /api/state](../app/api/state/route.ts) | 提交带 rev 的完整工作区，成功返回 204，版本加一 | 400 表示结构无效，409 表示版本落后，先保留草稿再刷新 |
 | [GET /api/model](../app/api/model/route.ts) | 读取配置来源、地址、模型、启用状态、版本及密钥是否存在，不返回密钥 | 文件无法解析时返回 invalid 并停用模型 |
@@ -52,7 +59,7 @@ flowchart LR
 
 模型配置独立于工作区。默认路径为 `.zhixing/model.json`，可通过 `ZHIXING_MODEL_FILE` 覆盖。网页保存时以 `0600` 权限写入临时文件，再原子替换。密钥为明文，地址改变后不能沿用。默认目录已被 Git 忽略，自定义路径应放在仓库外。文件缺失时才使用 `AI_BASE_URL`、`AI_MODEL` 和 `AI_KEY`。沿用环境密钥时文件只记录引用标记。停用保留配置，清除会恢复有效的环境配置。
 
-设置 `ZHIXING_MODEL_MODE=env` 后，`modelConfig.managed` 为真。此模式只读服务端环境变量，网页不显示编辑表单，接口拒绝网页修改和自选地址测试。缺少有效的环境配置时使用本地引导，不读取旧配置文件。服务仍限制为本机访问。
+设置 `ZHIXING_MODEL_MODE=env` 或指定 `ZHIXING_ORIGIN` 后，`modelConfig.managed` 为真。此模式只读服务端环境变量，网页不显示编辑表单，接口拒绝网页修改和自选地址测试。缺少有效的环境配置时使用本地引导，不读取旧配置文件。
 
 ## 持久化与迁移
 

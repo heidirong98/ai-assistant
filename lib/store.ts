@@ -2,7 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { initial, type State } from "./state";
-export function openStore(path: string) {
+import { accountStore } from "./auth";
+export function openStore(path: string, now: () => number = Date.now) {
   if (path !== ":memory:")
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
@@ -13,6 +14,7 @@ export function openStore(path: string) {
     JSON.stringify(initial),
   );
   return {
+    auth: accountStore(db, now),
     read(): State {
       return JSON.parse(
         db.prepare("SELECT body FROM workspace WHERE id=1").get()!

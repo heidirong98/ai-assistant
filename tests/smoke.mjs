@@ -35,6 +35,7 @@ const child = spawn(
       ZHIXING_DB: join(temp, "check.db"),
       ZHIXING_MODEL_FILE: join(temp, "model.json"),
       ZHIXING_MODEL_MODE: "",
+      ZHIXING_ORIGIN: "",
       AI_MODEL: "",
       AI_KEY: "",
       AI_BASE_URL: "",
@@ -63,11 +64,76 @@ try {
       await delay(100);
     }
   }
-  assert.equal(r.status, 200);
-  const { state, online } = await r.json();
+  assert.equal(
+    r.status,
+    401,
+    "workspace must require login before first setup",
+  );
+  const anon = { "Content-Type": "application/json", Origin: base };
+  const authUrl = base + "/api/auth";
+  const home = await fetch(base);
+  assert.match(
+    home.headers.get("content-security-policy") || "",
+    /frame-ancestors 'none'/,
+  );
+  const auth = (action, fields = {}, headers = anon) =>
+    fetch(authUrl, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action, ...fields }),
+    });
+  const me = async (headers) => (await fetch(authUrl, { headers })).json();
+  const credentials = { username: "owner", password: "example for smoke test" };
+  assert.deepEqual(await me(), { mode: "setup" });
+  for (const [path, method] of [
+    ["state", "PUT"],
+    ["model", "GET"],
+    ["model", "POST"],
+    ["chat", "POST"],
+  ]) {
+    assert.equal(
+      (await fetch(base + "/api/" + path, { method, headers: anon })).status,
+      401,
+    );
+  }
+  assert.equal(
+    (
+      await auth("setup", credentials, {
+        ...anon,
+        Origin: "https://invalid.example",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await auth("setup", credentials, { "Content-Type": "application/json" }))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await auth("setup", { ...credentials, password: "short" })).status,
+    400,
+  );
+  const setup = await auth("setup", credentials);
+  assert.equal(setup.status, 200);
+  const cookie = setup.headers.get("set-cookie");
+  assert.match(cookie, /HttpOnly/i);
+  assert.match(cookie, /SameSite=Strict/i);
+  assert.equal((await auth("setup", credentials)).status, 409);
+  assert.deepEqual(await me(), { mode: "login" });
+  const headers = { ...anon, Cookie: cookie.split(";")[0] };
+  assert.deepEqual(await me(headers), { mode: "ready", username: "owner" });
+  assert.equal(
+    (await auth("login", { ...credentials, password: "incorrect password" }))
+      .status,
+    401,
+  );
+  const load = async (h = headers) => fetch(url, { headers: h });
+  const workspace = await load();
+  assert.equal(workspace.status, 200);
+  const { state, online } = await workspace.json();
   assert.equal(online, false);
   assert.equal(state.rev, 0);
-  const headers = { "Content-Type": "application/json", Origin: base };
   const write = (body, origin = base) =>
     fetch(url, {
       method: "PUT",
@@ -92,7 +158,7 @@ try {
   assert.equal((await write({ ...next, pace: 5 })).status, 400);
   assert.equal((await write(next)).status, 204);
   assert.equal((await write(next)).status, 409);
-  assert.deepEqual((await (await fetch(url)).json()).state, {
+  assert.deepEqual((await (await load()).json()).state, {
     ...next,
     rev: 1,
   });
@@ -109,7 +175,7 @@ try {
     body: JSON.stringify(body),
   });
   async function request(path, options, status = 200) {
-    const result = await fetch(base + "/api/" + path, options);
+    const result = await fetch(base + "/api/" + path, options ?? { headers });
     const text = await result.text();
     assert.ok(!text.includes(key), `${path} leaked the API key`);
     assert.equal(result.status, status, `${path} returned ${result.status}`);
@@ -234,6 +300,42 @@ try {
   assert.equal(cleared.source, "none");
   assert.equal(cleared.enabled, false);
   assert.deepEqual(await request("model"), cleared);
+  const other = await auth("login", credentials);
+  assert.equal(other.status, 200);
+  const second = {
+    ...anon,
+    Cookie: other.headers.get("set-cookie").split(";")[0],
+  };
+  assert.notEqual(second.Cookie, headers.Cookie);
+  assert.equal((await (await load(second)).json()).state.rev, 1);
+  assert.equal((await auth("logout", {}, headers)).status, 200);
+  assert.equal((await load()).status, 401);
+  assert.equal((await load(second)).status, 200);
+  const replacement = "another test password";
+  const change = {
+    currentPassword: credentials.password,
+    password: replacement,
+  };
+  assert.equal((await auth("password", change, headers)).status, 401);
+  const rotated = await auth("password", change, second);
+  assert.equal(rotated.status, 200);
+  assert.equal((await load(second)).status, 401);
+  assert.equal((await auth("login", credentials)).status, 401);
+  const updated = await auth("login", {
+    ...credentials,
+    password: replacement,
+  });
+  assert.equal(updated.status, 200);
+  const finalSession = {
+    ...anon,
+    Cookie: updated.headers.get("set-cookie").split(";")[0],
+  };
+  const afterChange = await (await load(finalSession)).json();
+  assert.deepEqual(afterChange.state, { ...next, rev: 1 });
+  assert.ok(!JSON.stringify(afterChange).includes(replacement));
+  console.log(
+    "PASS: private setup, login, two sessions, logout, password rotation, data retention",
+  );
   console.log(
     "PASS: isolated store, origin, revision, local chat, model probe, verified save, chat, 401, disable, clear",
   );

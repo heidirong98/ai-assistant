@@ -106,7 +106,7 @@ export function modelStore(
   file = process.env.ZHIXING_MODEL_FILE || ".zhixing/model.json",
   env: Partial<NodeJS.ProcessEnv> = process.env,
 ) {
-  const managed = env.ZHIXING_MODEL_MODE === "env";
+  const managed = !!env.ZHIXING_ORIGIN || env.ZHIXING_MODEL_MODE === "env";
   function requireEditable() {
     if (managed)
       throw new ModelError("模型由服务端管理，网页无法更改配置。", 403);

@@ -1,4 +1,4 @@
-import { allowed } from "../../../lib/server";
+import { privateApi } from "../../../lib/server";
 import { createHmac, randomBytes } from "node:crypto";
 import {
   modelStore,
@@ -28,12 +28,13 @@ function verification(
 const json = (body: unknown) =>
   Response.json(body, { headers: { "Cache-Control": "no-store" } });
 export function GET(r: Request) {
-  if (!allowed(r)) return new Response(null, { status: 403 });
+  const denied = privateApi(r);
+  if (denied) return denied;
   return json(modelStore().info());
 }
 export async function POST(r: Request) {
-  if (!allowed(r) || !r.headers.has("origin"))
-    return new Response(null, { status: 403 });
+  const denied = privateApi(r);
+  if (denied) return denied;
   try {
     const data = await r.json().catch(() => null);
     if (!data || typeof data !== "object")

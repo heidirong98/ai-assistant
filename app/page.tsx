@@ -34,7 +34,8 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { ModelSettings } from "./model-settings";
-import { useSession } from "./session";
+import { useSession, privateFetch } from "./session";
+import { Access, Account } from "./access";
 import { articles, courses, paces, verses, type Article } from "../lib/content";
 import type { Note } from "../lib/state";
 const pages = ["今日", "感知", "学习", "思考", "成长", "知行助手", "设置"];
@@ -113,6 +114,13 @@ function Brand() {
   );
 }
 export default function Home() {
+  return (
+    <Access brand={<Brand />}>
+      {(username) => <Study username={username} />}
+    </Access>
+  );
+}
+function Study({ username }: { username: string }) {
   const { s, status, save, say, toast, modelConfig, setModelConfig } =
     useSession();
   const online = modelConfig?.enabled;
@@ -300,7 +308,7 @@ export default function Home() {
     ask(t);
     go(5);
     try {
-      const res = await fetch("/api/chat", {
+      const res = await privateFetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -797,6 +805,7 @@ export default function Home() {
           )}
           {page === 6 && (
             <div className="stack">
+              <Account username={username} />
               {modelConfig && (
                 <ModelSettings info={modelConfig} changed={setModelConfig} />
               )}

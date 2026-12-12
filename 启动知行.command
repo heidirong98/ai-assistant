@@ -6,7 +6,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 export NEXT_TELEMETRY_DISABLED=1
 url=http://127.0.0.1:3210
 ready(){
-  curl -fsS --max-time 1 "$url/api/state" 2>/dev/null | grep -q '"state":{"rev":'
+  curl -fsS --max-time 1 "$url/api/auth" 2>/dev/null | grep -q '"mode":'
 }
 if ready; then
   open "$url"

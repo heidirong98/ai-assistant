@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { privateFetch } from "./session";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -110,7 +111,7 @@ export function ModelSettings({
           operation === "test" || operation === "save"
             ? { baseUrl, model, key }
             : {};
-        const res = await fetch("/api/model", {
+        const res = await privateFetch("/api/model", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

@@ -1,6 +1,11 @@
 import { useState, useRef, useEffect } from "react";
 import { initial, State } from "../lib/state";
 import type { ModelInfo } from "../lib/model";
+export async function privateFetch(url: string, options?: RequestInit) {
+  const res = await fetch(url, options);
+  if (res.status === 401) window.dispatchEvent(new Event("zhixing-expired"));
+  return res;
+}
 export function useSession() {
   const [s, show] = useState(initial),
     ref = useRef(initial);
@@ -16,7 +21,7 @@ export function useSession() {
   }
   useEffect(() => {
     let active = true;
-    fetch("/api/state", { cache: "no-store" })
+    privateFetch("/api/state", { cache: "no-store" })
       .then((r) => {
         if (!r.ok) throw Error();
         return r.json();
@@ -46,7 +51,7 @@ export function useSession() {
     const v = ref.current,
       next = { ...v, ...(typeof change === "function" ? change(v) : change) };
     try {
-      const r = await fetch("/api/state", {
+      const r = await privateFetch("/api/state", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(next),

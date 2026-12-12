@@ -1,0 +1,183 @@
+.access {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 40px 5vw;
+  background:
+    radial-gradient(ellipse at 22% 16%, #f9f7ed, transparent 55%), #efefe7;
+}
+.access-card {
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  width: min(100%, 1010px);
+  border: 1px solid #dadfd4;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #fffefa;
+  box-shadow:
+    0 20px 64px #233c3011,
+    0 1px 3px #21362c09;
+}
+.ink-scroll {
+  position: relative;
+  isolation: isolate;
+  min-height: 530px;
+  background: #f7f6ec url(/mountain.png) 76% 50% / cover no-repeat;
+  padding: 40px;
+}
+.ink-scroll::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(145deg, #f9f8eddd 0%, transparent 48%),
+    radial-gradient(ellipse 35% 32% at 20% 47%, #fcf9efcc, transparent);
+}
+.ink-scroll .brand {
+  justify-content: flex-start;
+}
+.scroll-poem {
+  position: absolute;
+  left: 12%;
+  top: 26%;
+  writing-mode: vertical-rl;
+  color: #254b3f;
+  font: 600 23px/1.9 var(--serif);
+  letter-spacing: 0.2em;
+}
+.scroll-poem span {
+  display: inline-flex;
+  background: #af513a;
+  color: #fff9ec;
+  font-size: 12px;
+  letter-spacing: 2px;
+  line-height: 1.5;
+  padding: 4px 1px 2px;
+  border-radius: 3px;
+  margin-top: 14px;
+  vertical-align: middle;
+}
+.access-body {
+  padding: clamp(30px, 5vw, 62px);
+  align-self: center;
+  min-width: 0;
+}
+.access-body h1 {
+  font-size: 31px;
+  margin: 0 0 10px;
+  font-weight: 700;
+}
+.access-body > p,
+.account-panel > p {
+  font-size: 14px;
+  color: #67736a;
+  line-height: 1.8;
+}
+.access-body > p {
+  margin-bottom: 28px;
+}
+.auth-form {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.auth-field label {
+  display: block;
+  font-weight: 550;
+  font-size: 14px;
+  margin-bottom: 7px;
+}
+.auth-input {
+  position: relative;
+}
+.auth-input > svg {
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #71837b;
+}
+.auth-input input {
+  padding: 11px 45px 11px 43px;
+  height: 47px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.auth-input button {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 41px;
+  height: 41px;
+  color: #67776e;
+}
+.auth-form .primary {
+  height: 47px;
+  margin-top: 6px;
+  font-size: 15px;
+}
+.auth-error,
+.account-panel .auth-error {
+  color: #9a3f29;
+  font-size: 14px;
+}
+.account-panel {
+  display: grid;
+  gap: 14px;
+}
+.account-panel strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.account-panel .link {
+  white-space: nowrap;
+  color: var(--pine);
+}
+.account-panel .auth-form {
+  width: min(420px, 100%);
+}
+.account-panel .row {
+  gap: 14px;
+}
+@media (max-width: 800px) {
+  .access {
+    padding: 22px 16px;
+  }
+  .access-card {
+    max-width: 460px;
+    grid-template-columns: 100%;
+  }
+  .ink-scroll {
+    padding: 20px 24px;
+    min-height: clamp(106px, 17dvh, 146px);
+    display: flex;
+    align-items: center;
+    background-position: 62% 48%;
+  }
+  .ink-scroll .brand {
+    font-size: 27px;
+    gap: 7px;
+  }
+  .ink-scroll .brand svg {
+    width: 40px;
+  }
+  .scroll-poem {
+    display: none;
+  }
+  .access-body {
+    padding: 26px clamp(20px, 6vw, 36px) 32px;
+  }
+  .access-body h1 {
+    font-size: 26px;
+  }
+  .access-body > p {
+    margin-bottom: 18px;
+  }
+  .auth-form {
+    gap: 14px;
+  }
+  .auth-input input {
+    font-size: 16px;
+  }
+}

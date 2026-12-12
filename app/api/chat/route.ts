@@ -1,8 +1,9 @@
 import { modelStore, complete, modelFailure } from "../../../lib/model";
-import { allowed } from "../../../lib/server";
+import { privateApi } from "../../../lib/server";
 import { local } from "../../../lib/guide";
 export async function POST(r: Request) {
-  if (!allowed(r)) return new Response(null, { status: 403 });
+  const denied = privateApi(r);
+  if (denied) return denied;
   const { q, pace, topic, material, modelVersion } =
     (await r.json().catch(() => null)) ?? {};
   if (
