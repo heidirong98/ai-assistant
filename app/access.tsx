@@ -16,7 +16,7 @@ type Identity =
   | { mode: "loading" | "error" | "setup" | "login" | "locked" }
   | { mode: "ready"; username: string };
 type Action = "login" | "setup" | "password" | "logout";
-async function submit(action: Action, form?: HTMLFormElement) {
+export async function submit(action: Action, form?: HTMLFormElement) {
   const fields = form ? Object.fromEntries(new FormData(form)) : {};
   if (fields.confirm !== undefined && fields.password !== fields.confirm)
     return "两次密码不一致，请重新确认。";
@@ -84,7 +84,7 @@ function Password({
     </div>
   );
 }
-function Credentials({
+export function Credentials({
   action,
   done,
 }: {

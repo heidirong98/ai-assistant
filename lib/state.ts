@@ -9,6 +9,7 @@ export type Note = {
   body: string;
   time: number;
   source: string;
+  followUpId?: string;
   title?: string;
   domain?: string;
   hypothesis?: string;
@@ -28,6 +29,14 @@ export type CustomArticle = {
   ask: string;
   time: number;
 };
+
+export function linkedReviews(notes: Note[]) {
+  return new Map(
+    notes
+      .filter((n) => n.kind === "复盘" && n.followUpId && n.body.trim())
+      .map((n) => [n.followUpId!, n]),
+  );
+}
 
 export type PublicEntry = {
   id: string;
@@ -50,6 +59,7 @@ export type Message = { question: string; answer: string; by: string };
 
 export type State = {
   rev: number;
+  inboxCursor?: string;
   name: string;
   pace: number;
   day: string;
@@ -124,6 +134,7 @@ export function valid(v: unknown): v is State {
   return (
     Number.isSafeInteger(s.rev) &&
     s.rev >= 0 &&
+    optStr(s.inboxCursor, 64) &&
     str(s.name, 12) &&
     !!s.name.trim() &&
     str(s.day) &&
@@ -166,6 +177,7 @@ export function valid(v: unknown): v is State {
         str(n.id) &&
         str(n.body, 12000) &&
         str(n.source) &&
+        optStr(n.followUpId) &&
         str(n.kind, 24) &&
         typeof n.time === "number" &&
         Number.isFinite(n.time) &&

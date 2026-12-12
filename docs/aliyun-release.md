@@ -64,12 +64,12 @@ ssh -o StrictHostKeyChecking=yes "$ECS" 'set -eu
 umask 077
 pkg=$(mktemp -d)/source.tar.gz
 git archive --format=tar.gz -o "$pkg" "$sha" -- \
-  Dockerfile .dockerignore app lib public tests package.json pnpm-lock.yaml next.config.mjs tsconfig.json
+  Dockerfile .dockerignore app lib public tests package.json pnpm-lock.yaml next.config.mjs tsconfig.json instrumentation.ts
 tar -tzf "$pkg"
 digest=$(shasum -a 256 "$pkg" | awk '{print $1}')
 ```
 
-检查通过后上传到全新目录，记录输出供下一步使用。
+本版用根目录 `instrumentation.ts` 启动已订阅设备的提醒。发布更早的提交时按目标版本核对文件清单。检查通过后上传到全新目录，记录输出供下一步使用。
 
 ```bash
 stage=$(ssh -o StrictHostKeyChecking=yes "$ECS" "mktemp -d /opt/zhixing/release.$sha.XXXXXXXX")
@@ -149,6 +149,8 @@ done
 ```
 
 再用浏览器确认页面和静态资源正常，核验本次改动的一条关键路径。若有已授权登录会话，检查原有书房可读，避免写入测试数据。没有登录态时如实标记未验收项。出现 `locked`、`setup`、异常公开私有接口、证书错误、持续 5xx 或新功能异常时不得报成功。
+
+移动端发布还需按 [iPhone 验收清单](mobile/README.md) 检查 `/app`、清单、图标、`/sw.js` 和私有接口，确认桌面端没有注册移动端 Service Worker。
 
 ## 6. 回退与交接
 

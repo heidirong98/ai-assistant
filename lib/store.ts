@@ -3,6 +3,8 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { initial, type State } from "./state";
 import { accountStore } from "./auth";
+import { openInbox } from "./inbox";
+import { reminderStore } from "./reminders";
 export function openStore(path: string, now: () => number = Date.now) {
   if (path !== ":memory:")
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -13,20 +15,38 @@ export function openStore(path: string, now: () => number = Date.now) {
   db.prepare("INSERT OR IGNORE INTO workspace VALUES (1,0,?)").run(
     JSON.stringify(initial),
   );
+  const auth = accountStore(db, now);
+  const inbox = openInbox(db);
   return {
-    auth: accountStore(db, now),
+    auth,
+    inbox,
+    reminders: reminderStore(db),
     read(): State {
-      return JSON.parse(
-        db.prepare("SELECT body FROM workspace WHERE id=1").get()!
-          .body as string,
+      return inbox.merge(
+        JSON.parse(
+          db.prepare("SELECT body FROM workspace WHERE id=1").get()!
+            .body as string,
+        ) as State,
       );
     },
     write(s: State) {
-      return (
-        db
-          .prepare("UPDATE workspace SET rev=rev+1,body=? WHERE id=1 AND rev=?")
-          .run(JSON.stringify({ ...s, rev: s.rev + 1 }), s.rev).changes === 1
-      );
+      const { inboxCursor, ...snapshot } = s;
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const saved =
+          db
+            .prepare(
+              "UPDATE workspace SET rev=rev+1,body=? WHERE id=1 AND rev=?",
+            )
+            .run(JSON.stringify({ ...snapshot, rev: s.rev + 1 }), s.rev)
+            .changes === 1;
+        if (saved && inboxCursor) inbox.acknowledge(inboxCursor);
+        db.exec("COMMIT");
+        return saved;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     },
     close() {
       db.close();

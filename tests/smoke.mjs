@@ -76,6 +76,36 @@ try {
   const anon = { "Content-Type": "application/json", Origin: base };
   const authUrl = base + "/api/auth";
   const home = await fetch(base);
+  assert.doesNotMatch(await home.text(), /rel="manifest"/);
+  for (const path of [
+    "/app",
+    "/app/explore",
+    "/app/capture",
+    "/app/growth",
+    "/app/profile",
+  ]) {
+    const mobile = await fetch(base + path);
+    assert.equal(mobile.status, 200);
+    assert.match(
+      await mobile.text(),
+      /rel="manifest" href="\/mobile\/manifest.webmanifest"/,
+    );
+  }
+  const manifest = await (
+    await fetch(base + "/mobile/manifest.webmanifest")
+  ).json();
+  assert.equal(manifest.scope, "/app");
+  assert.equal(manifest.start_url, "/app");
+  assert.equal(manifest.display, "standalone");
+  for (const path of [
+    "/sw.js",
+    "/mobile/offline.html",
+    "/mobile/offline.js",
+    "/mobile/outbox.js",
+    "/mobile/icon-180.png",
+    ...manifest.icons.map((icon) => icon.src),
+  ])
+    assert.equal((await fetch(base + path)).status, 200, path);
   assert.match(
     home.headers.get("content-security-policy") || "",
     /frame-ancestors 'none'/,
@@ -94,6 +124,11 @@ try {
     ["model", "GET"],
     ["model", "POST"],
     ["chat", "POST"],
+    ["mobile", "GET"],
+    ["mobile", "POST"],
+    ["mobile/push", "GET"],
+    ["mobile/push", "POST"],
+    ["mobile/sync", "POST"],
   ]) {
     assert.equal(
       (await fetch(base + "/api/" + path, { method, headers: anon })).status,
@@ -378,6 +413,73 @@ try {
   const afterChange = await (await load(finalSession)).json();
   assert.deepEqual(afterChange.state, { ...next, rev: 1 });
   assert.ok(!JSON.stringify(afterChange).includes(replacement));
+  const phone = (body, status = 200) =>
+    request("mobile", post(body, finalSession), status);
+  const note = {
+    id: "f".repeat(32),
+    time: Date.now(),
+    body: "随身书房私密测试",
+    kind: "问题",
+    source: "随身快记",
+    public: true,
+  };
+  const capture = { action: "capture", note };
+  await request(
+    "mobile",
+    post(capture, { ...finalSession, Origin: "https://example.invalid" }),
+    403,
+  );
+  await phone({ action: "capture", note: { ...note, body: "" } }, 400);
+  assert.equal((await phone(capture)).result, "created");
+  assert.equal((await phone(capture)).result, "duplicate");
+  await phone({ action: "capture", note: { ...note, body: "另一段话" } }, 409);
+  const feed = await fetch(base + "/api/mobile", { headers: finalSession });
+  assert.match(feed.headers.get("cache-control"), /no-store/);
+  const mobileState = (await feed.json()).state;
+  assert.equal("chat" in mobileState, false);
+  assert.equal(mobileState.notes.find((n) => n.id === note.id).public, false);
+  assert.equal(mobileState.rev, afterChange.state.rev);
+  await phone({ action: "star", title: "内院私密藏书", value: true });
+  await phone({ action: "read", title: "内院私密藏书", value: true });
+  await phone({ action: "pace", day: "2026-12-12", pace: 3 }, 400);
+  await phone({ action: "pace", day: "2026-12-12", pace: 0 });
+  await phone({ action: "course", day: "2026-12-12", course: 1 });
+  await phone({ action: "done", day: "2026-12-12", course: 1, lesson: 0 });
+  const { token } = await phone({ action: "pair" });
+  const mac = { ...anon, Authorization: "Bearer " + token };
+  await request("mobile", { headers: mac }, 401);
+  const summary = { id: "e".repeat(64), body: "自选私密摘要", public: true };
+  await request(
+    "mobile/sync",
+    post({ ...summary, body: "字".repeat(601) }, mac),
+    400,
+  );
+  await request("mobile/sync", post(summary, mac), 204);
+  await request("mobile/sync", post(summary, mac), 204);
+  await phone({ action: "revoke" });
+  await request("mobile/sync", post(summary, mac), 401);
+  const shared = (await (await load(finalSession)).json()).state;
+  assert.equal(shared.notes.filter((n) => n.id === note.id).length, 1);
+  assert.equal(shared.notes.filter((n) => n.id === summary.id).length, 1);
+  assert.ok(
+    shared.read.includes("内院私密藏书") &&
+      shared.stars.includes("内院私密藏书"),
+  );
+  assert.equal(shared.pace, 0);
+  assert.ok(shared.done.includes("1-0"));
+  assert.doesNotMatch(
+    await (await fetch(publicUrl)).text(),
+    /随身书房私密测试|自选私密摘要/,
+  );
+  assert.equal(
+    (await request("mobile/push", { headers: finalSession })).key,
+    null,
+  );
+  await request("mobile/push", post({ at: "25:00" }, finalSession), 400);
+  assert.equal(calls.length, 3, "mobile notes must never trigger model calls");
+  console.log(
+    "PASS: mobile routes, PWA assets, private captures, desktop sync, pairing and revocation",
+  );
   console.log(
     "PASS: private setup, login, two sessions, logout, password rotation, data retention",
   );

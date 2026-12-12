@@ -13,6 +13,12 @@
 
 分别报告 GitHub 推送状态和阿里云上线状态。缺少已授权的服务器访问方式时，说明阻塞点和待发布的提交。日常更新必须保留云端数据库与配置，禁止用本机书房覆盖线上数据。
 
+## iPhone 移动端
+
+- 先读 [移动端开发与验收](docs/mobile/README.md)。同一仓库、单 Next.js 工程、单容器和同一份 SQLite。保留桌面端 `/`，移动端使用 `/app`，复用现有同源 API 和账号，不新增工作区、跨域放行或独立服务。
+- 移动界面和私有组件放在 `app/app/`，用 CSS Modules 隔离样式。移动专属资源放在 `public/mobile/`。Service Worker 从 `/sw.js` 注册，作用域限定为 `/app`。不缓存私密页面、API、账号或推送内容。
+- 快记只增量提交，默认私密。Mac 仅允许同步用户明确选出的摘要。移动端变更须验证桌面端兼容、离线重试、未登录隔离和上传包清单。
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

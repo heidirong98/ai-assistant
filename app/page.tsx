@@ -53,6 +53,7 @@ import {
 } from "../lib/content";
 import { dailyPlan, pickCourse } from "../lib/daily";
 import {
+  linkedReviews,
   publicProfile,
   settled,
   type CustomArticle,
@@ -390,6 +391,7 @@ function Study({ username }: { username: string }) {
       kind: draft.kind,
       body: draft.body.trim(),
       source: draft.source,
+      followUpId: prev?.followUpId,
       time: Date.now(),
       createdAt,
       title: clean(draft.title),
@@ -696,10 +698,19 @@ function Study({ username }: { username: string }) {
     );
   }
 
+  const reviews = linkedReviews(s.notes);
+  function needsValidation(n: Note) {
+    return (
+      n.kind === "问题" &&
+      !n.takeaway?.trim() &&
+      !n.outcome?.trim() &&
+      !reviews.has(n.id)
+    );
+  }
   function noteStage(n: Note) {
     if (n.public) return "已公开于前庭";
     if (n.takeaway?.trim()) return "已凝练定见";
-    if (n.outcome?.trim()) return "已复盘";
+    if (n.outcome?.trim() || reviews.has(n.id)) return "已复盘";
     if (n.hypothesis?.trim()) return "待验证假设";
     if (n.kind === "问题") return "待提出验证思路";
     return "";
@@ -729,9 +740,7 @@ function Study({ username }: { username: string }) {
     );
   }
 
-  const openQuestions = s.notes.filter(
-    (n) => n.kind === "问题" && !n.takeaway?.trim() && !n.outcome?.trim(),
-  );
+  const openQuestions = s.notes.filter(needsValidation);
   const settledJudgments = s.notes.filter(
     (n) => !!n.takeaway?.trim() || n.kind === "观点",
   );
@@ -746,8 +755,7 @@ function Study({ username }: { username: string }) {
   );
   const notes = s.notes.filter((n) => {
     if (kindFilter === "全部") return true;
-    if (kindFilter === "待验证")
-      return n.kind === "问题" && !n.takeaway?.trim() && !n.outcome?.trim();
+    if (kindFilter === "待验证") return needsValidation(n);
     if (kindFilter === "已公开") return n.public === true;
     return n.kind === kindFilter;
   });
@@ -1515,6 +1523,11 @@ function Study({ username }: { username: string }) {
                 if (["问题", "观点", "复盘"].includes(kind)) setShowChain(true);
               })}
               {draft.source && <small>关联出处 · {draft.source}</small>}
+              {draft.id && reviews.has(draft.id) && (
+                <p className="daily-guide">
+                  关联复盘 · {reviews.get(draft.id)?.body}
+                </p>
+              )}
 
               {draft.kind === "节奏" && (
                 <p className="daily-guide">

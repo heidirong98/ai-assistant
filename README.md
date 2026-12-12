@@ -4,6 +4,8 @@
 
 [产品方向与路线图](docs/product.md) · [技术架构与 API](docs/architecture.md) · [首版规格](docs/superpowers/specs/2026-12-12-zhixing-design.md) · [开发与验收清单](docs/superpowers/plans/2026-12-12-zhixing.md) · [视觉素材](docs/art.md)
 
+[iPhone 随身书房与 Mac 自选摘要](docs/mobile/README.md) · [阿里云发布与回退](docs/aliyun-release.md)
+
 ![知行山水图](public/mountain.png)
 
 ## 启动

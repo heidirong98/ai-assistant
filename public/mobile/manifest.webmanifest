@@ -1,0 +1,24 @@
+{
+  "name": "知行 · 随身书房",
+  "short_name": "知行",
+  "lang": "zh-CN",
+  "description": "随手记下问题，读一篇短文，回看自己的判断。",
+  "id": "/app",
+  "start_url": "/app",
+  "scope": "/app",
+  "display": "standalone",
+  "background_color": "#f8f7f2",
+  "theme_color": "#f8f7f2",
+  "icons": [
+    {
+      "src": "/mobile/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/mobile/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
