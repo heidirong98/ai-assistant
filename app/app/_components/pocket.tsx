@@ -32,6 +32,7 @@ import { dailyPlan } from "../../../lib/daily";
 import { coaching, kinds, type Capture } from "../../../lib/pocket";
 import type { Note } from "../../../lib/state";
 import { useBook, type Book } from "./use-book";
+import { GrowthCoach } from "./coach";
 import { Voice } from "./voice";
 import { Login, Profile } from "./profile";
 import css from "../mobile.module.css";
@@ -55,6 +56,7 @@ const blank = {
   kind: "随想",
   body: "",
   source: "随身快记",
+  question: "",
   followUpId: undefined as string | undefined,
 };
 function Thumb({ img }: { img: number }) {
@@ -164,11 +166,16 @@ function CapturePage({
   const sending = useRef(false);
   const [listening, listen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const original =
+    draft.kind === "复盘" &&
+    book.state.notes.find((n) => n.id === draft.followUpId);
   async function save() {
     if (listening || sending.current || !draft.body.trim()) return;
     sending.current = true;
     const note: Capture = {
-      ...draft,
+      kind: draft.kind,
+      source: draft.source,
+      followUpId: draft.kind === "复盘" ? draft.followUpId : undefined,
       body: draft.body.trim(),
       id: crypto.randomUUID(),
       time: Date.now(),
@@ -196,6 +203,14 @@ function CapturePage({
           </button>
         ))}
       </div>
+      {original && (
+        <section className={css.card}>
+          <small>原记录 · {original.signal || original.kind}</small>
+          <p>{original.body}</p>
+          {original.hypothesis && <p>当时的思路 · {original.hypothesis}</p>}
+          <b>{draft.question}</b>
+        </section>
+      )}
       <section className={css.paper}>
         {draft.source !== blank.source && (
           <div className={css.split}>
@@ -298,7 +313,6 @@ export function Pocket() {
   const [filter, filterBy] = useState("全部");
   const [rotation, rotate] = useState(0);
   const [guestPace, choose] = useState<number | null>(null);
-  const [expanded, show] = useState(false);
   const [depth, setDepth] = useState(12);
   useEffect(() => {
     tick(new Date());
@@ -309,12 +323,10 @@ export function Pocket() {
     if (!ready) {
       set(blank);
       read(null);
-      show(false);
     }
   }, [ready]);
   useEffect(() => {
     read(null);
-    show(false);
     window.scrollTo(0, 0);
   }, [path]);
   useEffect(() => {
@@ -328,13 +340,18 @@ export function Pocket() {
   }, [draft.body]);
   function go(index: number) {
     read(null);
-    show(false);
     if (path !== tabs[index][0])
       window.history.pushState(null, "", tabs[index][0]);
     window.scrollTo(0, 0);
   }
-  function record(kind = "随想", source = blank.source, followUpId?: string) {
-    if (!draft.body.trim()) set({ ...blank, kind, source, followUpId });
+  function record(
+    kind = "随想",
+    source = blank.source,
+    followUpId?: string,
+    question = "",
+  ) {
+    if (!draft.body.trim())
+      set({ ...blank, kind, source, followUpId, question });
     else book.say("先接着写上次的草稿，原有来源已保留。");
     go(2);
   }
@@ -377,35 +394,6 @@ export function Pocket() {
             : "晚上好";
   const starred = story && s.stars.includes(story.title);
   const visible = s.notes.filter((n) => filter === "全部" || n.kind === filter);
-  const coach = (item: ReturnType<typeof coaching>[number]) => (
-    <section className={css.coach} key={item.note.id}>
-      <small>
-        <Leaf size={14} /> 成长教练　·　{stamp(item.note.time)} 的
-        {item.note.kind}
-      </small>
-      <h2>{item.title}</h2>
-      {item.note.body.length > 48 ? (
-        <details>
-          <summary>{item.note.body.slice(0, 48)}…</summary>
-          <p>{item.note.body}</p>
-        </details>
-      ) : (
-        <p className={css.muted}>“{item.note.body}”</p>
-      )}
-      <p>{item.action}</p>
-      <div className={css.split}>
-        <button className={css.link} onClick={() => open(item.reading)}>
-          读一篇相关短文
-        </button>
-        <button
-          className={css.link}
-          onClick={() => record("复盘", "回看 · " + item.title, item.note.id)}
-        >
-          写下复盘 <ArrowRight size={15} />
-        </button>
-      </div>
-    </section>
-  );
   return (
     <>
       {story ? (
@@ -552,10 +540,20 @@ export function Pocket() {
                     <span>{pick.desc}</span>
                   </span>
                 </button>
-                {ready &&
-                  pace === 2 &&
-                  suggestions.length > 0 &&
-                  coach(suggestions[0])}
+                {ready && pace === 2 && suggestions.length > 0 && (
+                  <button className={css.prompt} onClick={() => go(3)}>
+                    <Leaf size={21} />
+                    <span>
+                      成长教练
+                      <small>
+                        {suggestions[0].note.hypothesis
+                          ? suggestions[0].review
+                          : suggestions[0].title}
+                      </small>
+                    </span>
+                    <ChevronRight size={17} />
+                  </button>
+                )}
                 {ready && pace > 0 && (
                   <section className={css.card}>
                     <div className={css.split}>
@@ -675,33 +673,7 @@ export function Pocket() {
             )}
             {ready && tab === 3 && (
               <div className={css.stack}>
-                {suggestions.length ? (
-                  <>
-                    {suggestions.slice(0, expanded ? 5 : 1).map(coach)}
-                    {suggestions.length > 1 && (
-                      <button
-                        className={css.link}
-                        onClick={() => show(!expanded)}
-                      >
-                        {expanded
-                          ? "收起"
-                          : "再看 " + (suggestions.length - 1) + " 条建议"}
-                      </button>
-                    )}
-                    <small>
-                      按未复盘的记录类型和关键词在本机匹配，不发送给模型。
-                    </small>
-                  </>
-                ) : (
-                  <button className={css.prompt} onClick={() => record("问题")}>
-                    <Feather />
-                    <span>
-                      什么问题值得再想一次？
-                      <small>留一个问题，下次回来接着想。</small>
-                    </span>
-                    <ChevronRight size={17} />
-                  </button>
-                )}
+                <GrowthCoach {...{ book, clock, open, record }} />
                 <h2>我的思考</h2>
                 <div className={css.chips}>
                   {["全部", ...kinds].map((k) => (
@@ -767,7 +739,7 @@ function Entry({ note: n }: { note: Note }) {
     <details className={css.entry}>
       <summary>
         <small>
-          {n.kind}　·　{stamp(n.time)}　{n.public ? "已公开" : ""}
+          {n.signal || n.kind}　·　{stamp(n.time)}　{n.public ? "已公开" : ""}
         </small>
         <strong>{n.title || n.body.slice(0, 52)}</strong>
       </summary>

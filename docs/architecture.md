@@ -71,6 +71,8 @@ SQLite 路径默认为 `data/zhixing.db`，可用 `ZHIXING_DB` 覆盖。工作�
 
 [iPhone 随身书房](mobile/README.md) 位于同源 `/app`。手机快记与 Mac 自选摘要先追加到同库的 `inbox`，不改变工作区版本。读取时合并，成功写入快照后只确认本次读取过的记录。配对凭据摘要、推送密钥和设备订阅分别保存在 `sync_device`、`push_keys` 和 `push_devices`。移动端与桌面端共享账号，推送只在登录有效且用户开启时执行。
 
+日总结的手机预览和 Mac 读取共用 [lib/reflections.mjs](../lib/reflections.mjs)。登录后 `POST /api/mobile/import` 在事务中批量追加勾选的记录，Mac 的 `POST /api/mobile/sync` 通过配对令牌逐条追加。日期、分类和正文决定去重标识。验证思路通过 `POST /api/mobile` 的 `hypothesis` 操作更新，版本冲突返回 409。可选的 `POST /api/mobile/coach` 要求会话、同源、明确同意和已确认的模型版本，只发送预览文本和固定指令，不读取工作区正文。
+
 当前文章使用标题、课程使用数组序号关联记录。增加内容时优先追加。修改标题、重排课程或迁移表结构前，停止服务、备份 data 目录，并先验证旧记录的映射。设置页可导出 JSON 供查看，整库还原使用停机备份。
 
 ## 验证顺序

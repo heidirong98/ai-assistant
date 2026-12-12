@@ -170,7 +170,8 @@ function Pair({ book }: { book: Book }) {
     <details className={css.card}>
       <summary>Mac 自选摘要 · {book.paired ? "已配对" : "未配对"}</summary>
       <p className={css.muted}>
-        只接收手动标记的摘要，不读取电脑文件。同步令牌只能追加私密问题。请保管好令牌，勿分享给他人。
+        可在 Mac 选择一个文件或专用目录。同步脚本只发送带 [知行]
+        标记的行，令牌只能追加私密记录。请勿分享令牌。
       </p>
       {token && (
         <div>

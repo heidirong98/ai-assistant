@@ -28,6 +28,18 @@ export function useBook() {
   const [busy, mark] = useState(false);
   const version = useRef(0);
   const syncing = useRef(false);
+  const plans = useRef(new Map<string, { value: string; rev: number }>());
+
+  useEffect(() => {
+    if (auth.mode !== "ready") plans.current.clear();
+    function warn(e: BeforeUnloadEvent) {
+      if (!plans.current.size) return;
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [auth.mode]);
 
   const refresh = useCallback(async () => {
     const seq = ++version.current;
@@ -164,8 +176,12 @@ export function useBook() {
       await refresh();
       if (message) say(message);
       return true;
-    } catch {
-      say("未能更新，请检查连接后重试。");
+    } catch (e) {
+      say(
+        e instanceof Error && e.message === "409"
+          ? "书房有更新，请复制草稿后刷新再试。"
+          : "未能更新，请检查连接后重试。",
+      );
       return false;
     } finally {
       mark(false);
@@ -181,6 +197,7 @@ export function useBook() {
   }
   return {
     ...feed,
+    plans,
     auth,
     notice,
     say,

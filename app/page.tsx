@@ -392,6 +392,7 @@ function Study({ username }: { username: string }) {
       body: draft.body.trim(),
       source: draft.source,
       followUpId: prev?.followUpId,
+      signal: prev?.signal,
       time: Date.now(),
       createdAt,
       title: clean(draft.title),
@@ -722,7 +723,7 @@ function Study({ username }: { username: string }) {
       <button key={n.id} className="entry" onClick={() => record("", n)}>
         <small className="entry-meta">
           <span>
-            {n.kind}
+            {n.signal || n.kind}
             {n.domain ? " · " + n.domain : ""}　{clock(n.time)}
           </span>
           {stage && (

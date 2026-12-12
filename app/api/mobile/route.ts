@@ -3,6 +3,7 @@ import { store } from "../../../lib/store";
 import { captureFrom } from "../../../lib/pocket";
 import { articles, courses } from "../../../lib/content";
 import { pickCourse } from "../../../lib/daily";
+import { coaching } from "../../../lib/coach";
 
 const reply = (data: unknown, status = 200) =>
   Response.json(data, {
@@ -39,7 +40,20 @@ export async function POST(r: Request) {
   }
   // Change a single field on a fresh server snapshot. Never PUT a stale mobile snapshot.
   const s = db.read();
-  if (data?.action === "read" || data?.action === "star") {
+  if (data?.action === "hypothesis") {
+    if (
+      typeof data.id !== "string" ||
+      typeof data.value !== "string" ||
+      !data.value.trim() ||
+      data.value.length > 4000 ||
+      !Number.isSafeInteger(data.rev)
+    )
+      return invalid();
+    const item = coaching(s.notes).find((item) => item.note.id === data.id);
+    if (!item || data.rev !== s.rev)
+      return reply({ error: "请先刷新书房。" }, 409);
+    item.note.hypothesis = data.value.trim();
+  } else if (data?.action === "read" || data?.action === "star") {
     const { title } = data;
     if (
       typeof title !== "string" ||

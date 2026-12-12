@@ -254,7 +254,6 @@
 }
 .feature,
 .card,
-.coach,
 .paper,
 .identity {
   display: block;
@@ -351,7 +350,6 @@
   margin-top: 3px;
 }
 .card p,
-.coach p,
 .entry p,
 .row p {
   margin: 10px 0;
@@ -360,8 +358,7 @@
   line-height: 1.85;
   white-space: pre-line;
 }
-.card summary,
-.coach summary {
+.card summary {
   font-weight: 550;
 }
 .card select {
@@ -380,22 +377,12 @@
   width: 46%;
   background: #faf9f4;
 }
-.coach,
 .identity {
   background: linear-gradient(130deg, #e1ede4, #f9f9f0);
   border-color: #d7e4d9;
 }
-.coach h2,
 .identity h1 {
   margin-top: 10px;
-}
-.coach details {
-  margin-top: 8px;
-  font-size: 14px;
-  color: #567062;
-}
-.coach details p {
-  font-size: 14px;
 }
 .identity {
   padding: 28px 20px;
@@ -594,8 +581,7 @@
   .phone .feature {
     grid-template-columns: 28% 1fr;
   }
-  .card,
-  .coach {
+  .card {
     padding: 14px;
   }
 }

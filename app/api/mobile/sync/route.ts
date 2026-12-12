@@ -1,6 +1,7 @@
 import { allowed } from "../../../../lib/server";
 import { store } from "../../../../lib/store";
 import { captureFrom } from "../../../../lib/pocket";
+import { reflectionNote } from "../../../../lib/reflection-import";
 
 // The paired device can only append a private summary. No read, publish or account rights.
 export async function POST(r: Request) {
@@ -11,6 +12,14 @@ export async function POST(r: Request) {
   if (!token || !store().inbox.permits(token))
     return new Response(null, { status: 401 });
   const item = await r.json().catch(() => null);
+  if (item?.signal !== undefined) {
+    const note = reflectionNote(item);
+    if (!note || item.id !== note.id)
+      return new Response(null, { status: 400 });
+    return new Response(null, {
+      status: store().inbox.append(note) === "conflict" ? 409 : 204,
+    });
+  }
   if (
     !item ||
     typeof item.body !== "string" ||

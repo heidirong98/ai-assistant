@@ -16,8 +16,12 @@ export function openInbox(db: DatabaseSync) {
     append(note: Note) {
       const json = JSON.stringify(note);
       // A second Mac scan can supply a newer timestamp for the same selected line.
+      const source =
+        note.source === "自选摘要" && note.signal === "困境"
+          ? "Mac · 自选摘要"
+          : note.source;
       const fingerprint = digest(
-        JSON.stringify([note.body, note.kind, note.source, note.followUpId]),
+        JSON.stringify([note.body, note.kind, source, note.followUpId]),
       );
       const added = db
         .prepare(
@@ -29,6 +33,25 @@ export function openInbox(db: DatabaseSync) {
         ?.fingerprint === fingerprint
         ? "duplicate"
         : "conflict";
+    },
+    importRows(notes: Note[]) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        let created = 0;
+        for (const note of notes) {
+          const result = this.append(note);
+          if (result === "conflict") {
+            db.exec("ROLLBACK");
+            return null;
+          }
+          if (result === "created") created++;
+        }
+        db.exec("COMMIT");
+        return { created, duplicates: notes.length - created };
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
     },
     // A desktop editor only acknowledges the entries in its own snapshot.
     merge(state: State) {

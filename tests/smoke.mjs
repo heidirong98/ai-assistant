@@ -1,5 +1,7 @@
 // Build first. Runs in an isolated subprocess with a temporary SQLite file.
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { identity } from "../lib/reflections.mjs";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -129,6 +131,8 @@ try {
     ["mobile/push", "GET"],
     ["mobile/push", "POST"],
     ["mobile/sync", "POST"],
+    ["mobile/import", "POST"],
+    ["mobile/coach", "POST"],
   ]) {
     assert.equal(
       (await fetch(base + "/api/" + path, { method, headers: anon })).status,
@@ -365,6 +369,29 @@ try {
   assert.doesNotMatch(failure, /rejected-test-key|verification/);
   assert.deepEqual(await request("model"), saved);
   assert.equal(calls.length, 3);
+  const prompt = {
+    text: "仅预览的脱敏内容",
+    modelVersion: saved.version,
+    consent: true,
+  };
+  await request("mobile/coach", post({ ...prompt, consent: false }), 400);
+  await request(
+    "mobile/coach",
+    post({ ...prompt, modelVersion: initial.version }),
+    409,
+  );
+  await request("mobile/coach", post({ ...prompt, text: " " }), 400);
+  assert.equal(calls.length, 3);
+  const coached = await request(
+    "mobile/coach",
+    post({ ...prompt, history: "不外传的记录" }),
+  );
+  assert.equal(coached.answer, "模拟模型回答");
+  assert.equal(JSON.parse(calls[3].body).messages[1].content, prompt.text);
+  assert.doesNotMatch(
+    calls[3].body,
+    /不外传的记录|仅存本机的笔记|内院私密藏书|先验假设/,
+  );
   const disabled = await request(
     "model",
     post({ action: "disable", version: saved.version }),
@@ -372,7 +399,12 @@ try {
   assert.equal(disabled.enabled, false);
   assert.equal((await request("state")).online, false);
   assert.match((await chat(disabled.version)).by, /本地引导/);
-  assert.equal(calls.length, 3);
+  await request(
+    "mobile/coach",
+    post({ ...prompt, modelVersion: disabled.version }),
+    409,
+  );
+  assert.equal(calls.length, 4);
   const cleared = await request(
     "model",
     post({ action: "clear", version: disabled.version }),
@@ -439,6 +471,24 @@ try {
   assert.equal("chat" in mobileState, false);
   assert.equal(mobileState.notes.find((n) => n.id === note.id).public, false);
   assert.equal(mobileState.rev, afterChange.state.rev);
+  const plan = {
+    action: "hypothesis",
+    id: note.id,
+    rev: mobileState.rev,
+    value: "我的私密验证思路",
+  };
+  await phone({ ...plan, value: "  " }, 400);
+  await phone(plan);
+  await phone({ ...plan, value: "旧版本不能覆盖" }, 409);
+  const rows = [
+    { day: "2026-01-01", signal: "做得好", body: "当天的有效做法" },
+  ];
+  const submitRows = (rows, status = 200) =>
+    request("mobile/import", post({ rows }, finalSession), status);
+  await submitRows([...rows, { ...rows[0], signal: "invalid" }], 400);
+  await submitRows(Array(51).fill(rows[0]), 400);
+  assert.deepEqual(await submitRows(rows), { created: 1, duplicates: 0 });
+  assert.deepEqual(await submitRows(rows), { created: 0, duplicates: 1 });
   await phone({ action: "star", title: "内院私密藏书", value: true });
   await phone({ action: "read", title: "内院私密藏书", value: true });
   await phone({ action: "pace", day: "2026-12-12", pace: 3 }, 400);
@@ -448,6 +498,15 @@ try {
   const { token } = await phone({ action: "pair" });
   const mac = { ...anon, Authorization: "Bearer " + token };
   await request("mobile", { headers: mac }, 401);
+  await request("mobile/import", post({ rows }, mac), 401);
+  await request("mobile/coach", post(prompt, mac), 401);
+  const id = createHash("sha256").update(identity(rows[0])).digest("hex");
+  await request("mobile/sync", post({ ...rows[0], id }, mac), 204);
+  await request(
+    "mobile/sync",
+    post({ ...rows[0], id, body: "不能伪造标识" }, mac),
+    400,
+  );
   const summary = { id: "e".repeat(64), body: "自选私密摘要", public: true };
   await request(
     "mobile/sync",
@@ -461,6 +520,11 @@ try {
   const shared = (await (await load(finalSession)).json()).state;
   assert.equal(shared.notes.filter((n) => n.id === note.id).length, 1);
   assert.equal(shared.notes.filter((n) => n.id === summary.id).length, 1);
+  assert.equal(shared.notes.filter((n) => n.id === id).length, 1);
+  assert.equal(
+    shared.notes.find((n) => n.id === note.id).hypothesis,
+    plan.value,
+  );
   assert.ok(
     shared.read.includes("内院私密藏书") &&
       shared.stars.includes("内院私密藏书"),
@@ -469,14 +533,21 @@ try {
   assert.ok(shared.done.includes("1-0"));
   assert.doesNotMatch(
     await (await fetch(publicUrl)).text(),
-    /随身书房私密测试|自选私密摘要/,
+    /随身书房私密测试|自选私密摘要|当天的有效做法|我的私密验证思路/,
   );
   assert.equal(
     (await request("mobile/push", { headers: finalSession })).key,
     null,
   );
   await request("mobile/push", post({ at: "25:00" }, finalSession), 400);
-  assert.equal(calls.length, 3, "mobile notes must never trigger model calls");
+  assert.equal(
+    calls.length,
+    4,
+    "imports and plans must never trigger model calls",
+  );
+  console.log(
+    "PASS: private multi-source import, deduplication, stale hypothesis, explicit coach preview",
+  );
   console.log(
     "PASS: mobile routes, PWA assets, private captures, desktop sync, pairing and revocation",
   );

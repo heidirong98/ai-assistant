@@ -1,5 +1,6 @@
 import { validPlan, type Plan } from "./daily";
 import { defaultBio, defaultThemes } from "./content";
+import { signals } from "./reflections.mjs";
 
 export const SETTLE_MS = 12 * 60 * 60 * 1000;
 
@@ -10,6 +11,7 @@ export type Note = {
   time: number;
   source: string;
   followUpId?: string;
+  signal?: (typeof signals)[number];
   title?: string;
   domain?: string;
   hypothesis?: string;
@@ -178,6 +180,7 @@ export function valid(v: unknown): v is State {
         str(n.body, 12000) &&
         str(n.source) &&
         optStr(n.followUpId) &&
+        (n.signal === undefined || signals.includes(n.signal)) &&
         str(n.kind, 24) &&
         typeof n.time === "number" &&
         Number.isFinite(n.time) &&
