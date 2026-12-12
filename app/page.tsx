@@ -37,6 +37,7 @@ import { ModelSettings } from "./model-settings";
 import { useSession, privateFetch } from "./session";
 import { Access, Account } from "./access";
 import { articles, courses, paces, verses, type Article } from "../lib/content";
+import { dailyPlan, pickCourse } from "../lib/daily";
 import type { Note } from "../lib/state";
 const pages = ["今日", "感知", "学习", "思考", "成长", "知行助手", "设置"];
 const icons = [
@@ -174,8 +175,21 @@ function Study({ username }: { username: string }) {
         </button>
       </div>
     );
-  const day = now.toLocaleDateString("sv-SE"),
-    hour = now.getHours(),
+  const today = dailyPlan(s, now);
+  const { day, pace } = today;
+  const reflectionPrompt = [
+    "换一个情境，我还会做出同样的判断吗？",
+    "哪个输入最容易让助手出错？我会怎样验证？",
+    "这段话让我重新看待了生活中的哪件事？",
+    "哪个假设最影响结论？可以用什么数据验证？",
+    "哪一句最值得留下？读出声后，我想怎么改？",
+    "哪些细节有史料支撑，哪些是我的推断？",
+    "对照原帖，下一次我最想调整哪一笔？",
+    "今天学到的表达，可以用在怎样的日语对话里？",
+    "换个场景，我会怎样用西语说这句话？",
+    "哪一个英文词最难译？它改变了句子怎样的语气？",
+  ][today.course];
+  const hour = now.getHours(),
     greeting =
       hour < 6
         ? "夜深了"
@@ -187,7 +201,6 @@ function Study({ username }: { username: string }) {
               ? "下午好"
               : "晚上好";
   const [verse, poet] = verses[now.getDay()];
-  const pace = day === s.day ? s.pace : 1;
   const date = now
     .toLocaleDateString("zh-CN", {
       year: "numeric",
@@ -421,6 +434,10 @@ function Study({ username }: { username: string }) {
     learn([i, j]);
     open("lesson");
   }
+  function reflectToday() {
+    record(today.source, today.reflection);
+    if (!today.reflection) setDraft((d) => d && { ...d, kind: "复盘" });
+  }
   function course(i: number) {
     const C = [Brain, Code2, Library, Mountain][i % 4];
     return (
@@ -627,7 +644,7 @@ function Study({ username }: { username: string }) {
                           save(
                             { day, pace: i },
                             [
-                              "约 10 分钟 · 轻松阅读",
+                              "约 10 分钟 · 轻松练习",
                               "约 30 分钟 · 专注一个主题",
                               "约 60 分钟 · 动手验证",
                             ][i],
@@ -643,6 +660,65 @@ function Study({ username }: { username: string }) {
               </section>
               <div className="columns">
                 <div className="stack">
+                  <section className="box daily" aria-label="今日练习">
+                    <div className="row spread">
+                      <h2>
+                        <CalendarDays />
+                        今日练习
+                      </h2>
+                      <select
+                        aria-label="更换今日学习方向"
+                        value={today.course}
+                        onChange={(e) =>
+                          void save({
+                            plan: pickCourse(s, day, Number(e.target.value)),
+                          })
+                        }
+                      >
+                        {courses.map(([name], i) => (
+                          <option key={name} value={i}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="daily-meta" aria-live="polite">
+                      {today.weekend ? "周末" : hour >= 18 ? "今晚" : "今天"} ·
+                      约 {today.minutes} 分钟
+                      {today.review
+                        ? " · 重温"
+                        : today.completed
+                          ? " · 已完成"
+                          : " · 练习 " + (today.lesson + 1)}
+                    </div>
+                    <h3>{today.title}</h3>
+                    <p>{courses[today.course][2 + today.lesson * 2]}</p>
+                    <p className="daily-guide">
+                      {
+                        [
+                          "挑一个细节试一试。今天做到这里就好。",
+                          "练习 20 分钟，留 10 分钟用自己的话写下来。",
+                          "练习 30 分钟，换个例子再试 20 分钟，最后用 10 分钟比较两次结果。",
+                        ][pace]
+                      }
+                    </p>
+                    <div className="row daily-actions">
+                      <button
+                        className={today.completed ? "plain" : "primary"}
+                        onClick={() => lessonOpen(today.course, today.lesson)}
+                      >
+                        <BookOpen size={16} />
+                        {today.completed ? "回看练习" : "开始练习"}
+                      </button>
+                      <button
+                        className={today.completed ? "primary" : "plain"}
+                        onClick={reflectToday}
+                      >
+                        <PenLine size={16} />
+                        {today.reflection ? "查看复盘" : "写下复盘"}
+                      </button>
+                    </div>
+                  </section>
                   <section className="box selected">
                     <div className="row spread">
                       <h2>
@@ -916,6 +992,9 @@ function Study({ username }: { username: string }) {
             <>
               {tabs(kinds, draft.kind, (kind) => setDraft({ ...draft, kind }))}
               {draft.source && <p>来自 · {draft.source}</p>}
+              {draft.kind === "复盘" && draft.source === today.source && (
+                <p className="daily-guide">{reflectionPrompt}</p>
+              )}
               <textarea
                 autoFocus
                 maxLength={12000}
@@ -985,7 +1064,11 @@ function Study({ username }: { username: string }) {
                   onClick={async () => {
                     if (
                       await save(
-                        { done: [...s.done, key], focus: c[0] },
+                        {
+                          done: [...s.done, key],
+                          focus: c[0],
+                          plan: today.plan,
+                        },
                         "练习已完成",
                       )
                     )

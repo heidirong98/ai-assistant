@@ -1081,3 +1081,39 @@ button.toast {
     transition: none !important;
   }
 }
+
+.daily select {
+  max-width: 55%;
+  padding: 5px 8px;
+  border: 1px solid #cedbd1;
+  border-radius: 8px;
+  background: #f8faf6;
+  font: inherit;
+  font-size: 13px;
+  color: var(--pine);
+  cursor: pointer;
+}
+.daily-meta {
+  margin-top: 18px;
+  font-size: 13px;
+  color: var(--pine);
+}
+.daily h3 {
+  font: 600 22px/1.5 var(--serif);
+  margin: 4px 0 8px;
+}
+.daily p {
+  line-height: 1.85;
+  margin: 8px 0 14px;
+}
+.daily-guide {
+  color: #435e51;
+  background: #eff4ee;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+.daily-actions {
+  gap: 10px;
+  flex-wrap: wrap;
+}

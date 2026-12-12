@@ -1,3 +1,4 @@
+import { validPlan, type Plan } from "./daily";
 export type Note = {
   id: string;
   kind: string;
@@ -17,6 +18,7 @@ export type State = {
   notes: Note[];
   chat: Message[];
   focus: string;
+  plan?: Plan;
 };
 export const initial: State = {
   rev: 0,
@@ -41,6 +43,7 @@ export function valid(v: unknown): v is State {
     !!s.name.trim() &&
     str(s.day) &&
     str(s.focus) &&
+    (s.plan === undefined || validPlan(s.plan)) &&
     [0, 1, 2].includes(s.pace) &&
     [s.stars, s.read, s.done].every(
       (a) => Array.isArray(a) && a.every((x) => str(x)),

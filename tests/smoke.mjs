@@ -142,6 +142,7 @@ try {
     });
   const next = {
     ...state,
+    plan: { day: "2026-12-12", course: 1, lesson: 1, review: false },
     stars: ["收藏"],
     done: ["1-1"],
     notes: [
@@ -156,6 +157,10 @@ try {
   };
   assert.equal((await write(next, "https://invalid.example")).status, 403);
   assert.equal((await write({ ...next, pace: 5 })).status, 400);
+  assert.equal(
+    (await write({ ...next, plan: { ...next.plan, course: 99 } })).status,
+    400,
+  );
   assert.equal((await write(next)).status, 204);
   assert.equal((await write(next)).status, 409);
   assert.deepEqual((await (await load()).json()).state, {
