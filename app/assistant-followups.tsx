@@ -1,9 +1,5 @@
-import {
-  ArrowRight,
-  CalendarCheck,
-  CornerDownRight,
-  PenLine,
-} from "lucide-react";
+import { ArrowRight, CalendarCheck, CornerDownRight } from "lucide-react";
+import { Review, type Journal } from "./review";
 import type { Note } from "../lib/state";
 import { followups } from "../lib/followups";
 import { beijingDay } from "../lib/reflections.mjs";
@@ -36,12 +32,12 @@ export function DueFollowups({
 
 export function FollowupList({
   notes,
-  review,
+  journal,
   resume,
   busy,
 }: {
   notes: Note[];
-  review: (note: Note) => void;
+  journal: Journal;
   resume: (note: Note) => void;
   busy: boolean;
 }) {
@@ -65,14 +61,15 @@ export function FollowupList({
           </p>
         )}
         <div className={ui.actions}>
-          <button
-            disabled={busy}
+          <Review
+            id={note.id}
+            journal={journal}
+            source="助手跟进"
             className={ui.link}
-            onClick={() => review(note)}
-          >
-            <PenLine size={15} />
-            {done ? "补充结果" : "记录结果"}
-          </button>
+            label={done ? "补充结果" : "记录结果"}
+            question={note.hypothesis || "实测结果支持原来的判断吗？"}
+            disabled={busy}
+          />
           <button
             disabled={busy}
             className={ui.link}

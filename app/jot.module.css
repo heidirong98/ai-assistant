@@ -1,0 +1,114 @@
+.jot {
+  scroll-margin-bottom: var(--dock-space, 20px);
+  padding: 20px;
+  background: var(--surface, #fffefa);
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.heading,
+.heading span,
+.jot .heading h2,
+.actions,
+.labels,
+.labels label,
+.related summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.heading,
+.labels {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.heading span,
+.jot .heading h2 {
+  color: var(--pine);
+}
+.jot .heading h2 {
+  font: 600 19px/1.5 var(--serif);
+}
+.heading span {
+  font-size: 12px;
+  gap: 4px;
+}
+.jot textarea {
+  display: block;
+  margin: 13px 0 0;
+  padding: 12px 14px;
+  line-height: 1.7;
+  font-size: 16px;
+  resize: vertical;
+  scroll-margin-bottom: 120px;
+  background: #fafaf6;
+  border: 1px solid #d9dfd7;
+  color: var(--ink);
+}
+.jot textarea::placeholder {
+  color: #65746d;
+}
+.actions {
+  justify-content: flex-end;
+}
+.actions button {
+  min-height: 44px;
+  font-size: 14px;
+  color: white;
+  background: var(--pine);
+  padding: 8px 18px;
+  border-radius: 12px;
+}
+.actions button:hover:not(:disabled) {
+  color: white;
+  background: #123e33;
+}
+.jot p[role="status"],
+.labels {
+  font-size: 13px;
+  color: #57675d;
+}
+.jot p[role="status"] {
+  margin-top: 12px;
+}
+.labels {
+  gap: 0 8px;
+}
+.jot .labels {
+  margin: 8px 0;
+}
+.labels label {
+  min-height: 44px;
+}
+.labels select {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--pine);
+  padding: 0 4px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.related summary {
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--pine);
+}
+.related summary::-webkit-details-marker {
+  display: none;
+}
+.related p {
+  white-space: pre-wrap;
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.7;
+}
+.related[open] {
+  flex-basis: 100%;
+  padding-bottom: 8px;
+}
+.related[open] svg {
+  transform: rotate(180deg);
+}

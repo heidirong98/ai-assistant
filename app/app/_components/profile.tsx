@@ -7,6 +7,7 @@ import {
   Smartphone,
   Monitor,
 } from "lucide-react";
+import { confirmLogout } from "../../use-draft-warning";
 import { Credentials, submit } from "../../access";
 import { privateFetch } from "../../session";
 import { post, type Book } from "./use-book";
@@ -258,16 +259,14 @@ export function Profile({ book }: { book: Book }) {
         <button
           className={css.link}
           onClick={async () => {
-            if (
-              book.queue.length &&
-              !confirm(
-                "这台设备仍有待同步快记，退出后会保留到下次登录。继续吗？",
-              )
-            )
+            if (!confirmLogout(!!book.queue.length, !!book.plans.current.size))
               return;
             const error = await submit("logout");
             if (error) book.say(error);
-            else location.replace("/app");
+            else {
+              window.history.replaceState(null, "", "/app");
+              window.scrollTo(0, 0);
+            }
           }}
         >
           <LogOut size={16} />

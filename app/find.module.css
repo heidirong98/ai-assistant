@@ -1,0 +1,117 @@
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  background: var(--surface, #fafaf6);
+  border-radius: 13px;
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--line);
+  color: #526557;
+}
+.find:focus-within {
+  border-color: var(--pine);
+  box-shadow: 0 0 0 2px var(--soft);
+}
+.find svg,
+.find span {
+  flex-shrink: 0;
+}
+.find span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin-right: 6px;
+}
+.find input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  padding: 10px 0;
+  outline: none;
+  box-shadow: none;
+  font-size: 16px;
+  border-radius: 0;
+}
+.find input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+.find button {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--pine);
+}
+.find input::placeholder {
+  color: #65716c;
+}
+
+.filters,
+.states {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+.filters {
+  justify-content: flex-start;
+  gap: 4px 22px;
+  padding-block: 14px 6px;
+}
+.filters select {
+  appearance: auto;
+  max-width: 100%;
+  min-height: 44px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--surface, #fffefa);
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--pine);
+}
+.states button {
+  color: #58665d;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 6px 12px;
+  position: relative;
+}
+.states button[aria-pressed="true"] {
+  color: var(--pine);
+  font-weight: 650;
+}
+.states button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  background: var(--pine);
+}
+@media (max-width: 600px) {
+  .filters {
+    padding: 0;
+    gap: 6px;
+  }
+  .filters select {
+    font-size: 16px;
+  }
+  .states {
+    gap: 3px;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .states button {
+    font-size: 13px;
+    padding-inline: 4px;
+    min-width: 44px;
+  }
+  .states button[aria-pressed="true"]::after {
+    left: 4px;
+    right: 4px;
+  }
+}

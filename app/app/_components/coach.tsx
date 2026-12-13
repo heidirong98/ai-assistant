@@ -30,18 +30,15 @@ import { ImportReflections } from "./import-reflections";
 import { post, type Book } from "./use-book";
 import type { Growth } from "../../use-growth";
 import { DailyAction } from "./daily-action";
+import { Review, type Journal } from "../../review";
+import { Trail } from "../../trail";
 import { GrowthRecaps } from "../../growth-recaps";
 import { AssistantLink, PocketAssistant } from "./pocket-assistant";
 import css from "../mobile.module.css";
 import ui from "./coach.module.css";
 
 type Item = ReturnType<typeof suggestion>;
-type RecordNote = (
-  kind: string,
-  source?: string,
-  followUpId?: string,
-  question?: string,
-) => void;
+type RecordNote = (kind: string) => void;
 const date = (time: number) =>
   new Date(time).toLocaleDateString("zh-CN", {
     timeZone: "Asia/Shanghai",
@@ -246,14 +243,14 @@ function Practice({
   item,
   book,
   open,
-  record,
+  journal,
   clock,
 }: {
   archive: () => void;
   item: Item;
   book: Book;
   open: (a: Article) => void;
-  record: RecordNote;
+  journal: Journal;
   clock: Date;
 }) {
   const { note } = item;
@@ -294,9 +291,20 @@ function Practice({
     )
       edit(null);
   }
-  function review() {
-    record("复盘", "回看 · " + lens.label, note.id, guide.review);
-  }
+  const reviewing =
+    (journal.box.letter?.id === note.id && !!journal.box.draft) ||
+    !!journal.jot("review:" + note.id).draft.kind;
+  const review = (
+    <Review
+      journal={journal}
+      id={note.id}
+      source={"回看 · " + lens.label}
+      question={guide.review}
+      label={saved ? "写下复盘" : "直接复盘"}
+      className={css.primary + " " + ui.full}
+      disabled={book.busy}
+    />
+  );
   return (
     <section>
       <TideHeading clock={clock}>
@@ -350,7 +358,14 @@ function Practice({
             <button
               className={css.link}
               disabled={book.busy}
-              onClick={() => edit(null)}
+              onClick={() => {
+                if (
+                  plan.value === (saved ?? "") ||
+                  !plan.value.trim() ||
+                  confirm("放弃未保存的文字？")
+                )
+                  edit(null);
+              }}
             >
               取消
             </button>
@@ -365,13 +380,12 @@ function Practice({
             </button>
           </div>
         </div>
+      ) : saved || reviewing ? (
+        review
       ) : (
-        <button
-          className={css.primary + " " + ui.full}
-          onClick={saved ? review : start}
-        >
+        <button className={css.primary + " " + ui.full} onClick={start}>
           <Feather size={17} />
-          {saved ? "写下复盘" : positive ? "写下复用方法" : "写下我的判断"}
+          {positive ? "写下复用方法" : "写下我的判断"}
         </button>
       )}
       <div className={ui.links} ref={links}>
@@ -392,7 +406,7 @@ function Practice({
             variant="lens"
             name="切换练习视角"
             title={lens.label}
-            disabled={!!plan || ask}
+            disabled={!!plan || ask || reviewing}
             value={lens.label}
             options={practices.map(({ label }) => ({ value: label, label }))}
             onChange={(value) =>
@@ -400,13 +414,18 @@ function Practice({
             }
           />
 
-          <button
-            className={css.link}
-            disabled={!!plan}
-            onClick={saved ? start : review}
-          >
-            {saved ? "修改" + label : "直接复盘"} <ArrowRight size={15} />
-          </button>
+          {saved ? (
+            <button
+              className={css.link}
+              disabled={!!plan || reviewing}
+              onClick={start}
+            >
+              修改{label}
+              <ArrowRight size={15} />
+            </button>
+          ) : (
+            !plan && !reviewing && review
+          )}
         </div>
         <p className={css.muted}>{guide.action}</p>
         {saved && experience && (
@@ -444,6 +463,7 @@ function Practice({
 }
 
 export type GrowthView = {
+  trail?: boolean;
   assistant?: boolean;
   id?: string;
   archive?: boolean;
@@ -451,6 +471,8 @@ export type GrowthView = {
   importing?: boolean;
 };
 type CoachProps = {
+  returnToLetter: () => void;
+  journal: Journal;
   book: Book;
   daily: Growth;
   clock: Date;
@@ -592,9 +614,11 @@ export function GrowthCoach(props: CoachProps) {
         book={book}
         daily={props.daily}
         back={() => change({ ...view, assistant: false })}
-        review={(note) =>
-          record("复盘", "助手跟进", note.id, "实测结果支持原来的判断吗？")
-        }
+        journal={props.journal}
+        questionDraft={{
+          value: props.journal.jot("ask:main").draft.body,
+          edit: (body) => props.journal.jot("ask:main").set({ body }),
+        }}
       />
     );
   return (
@@ -609,59 +633,89 @@ export function GrowthCoach(props: CoachProps) {
           导入日总结
         </button>
       </div>
-      <AssistantLink
-        notes={book.state.notes}
-        open={() => change({ ...view, assistant: true })}
-      />
-      {props.daily.view?.enabled && !view.id ? (
-        <>
-          <DailyAction
-            growth={props.daily}
-            {...{ book, record, archive, open }}
+      <div className={ui.sections} role="group" aria-label="成长内容">
+        <button
+          aria-pressed={!view.trail}
+          onClick={() => change({ ...view, trail: false })}
+        >
+          当下练习
+        </button>
+        <button
+          aria-pressed={!!view.trail}
+          onClick={() => change({ ...view, trail: true })}
+        >
+          判断足迹
+        </button>
+        <button onClick={archive}>我的思考</button>
+      </div>
+      {view.trail ? (
+        <div className={css.stack}>
+          <Trail
+            returnToLetter={props.returnToLetter}
+            notes={book.state.notes}
+            clock={clock}
+            growth={props.daily.view}
           />
-          <GrowthRecaps view={props.daily.view} />
-        </>
-      ) : active ? (
-        <Practice
-          key={active.note.id}
-          item={active}
-          {...{ book, clock, open, record, archive }}
-        />
-      ) : (
-        <section>
-          <TideHeading clock={clock}>
-            {completed ? "今天，先到这里。" : "今天，有什么想法？"}
-          </TideHeading>
-          {completed ? (
-            <div className={ui.past}>
-              <small>今天的复盘</small>
-              <Evidence text={completed.body} />
-            </div>
-          ) : (
-            <>
-              <p className={ui.intro}>
-                记下一件卡住你的事，或是一次做得不错的尝试。也可以从飞象导入今天的记录。
-              </p>
-              <button
-                className={css.primary + " " + ui.full}
-                onClick={() => record("问题")}
-              >
-                <Feather size={16} />
-                记一个问题
-              </button>
-            </>
+          {props.daily.view?.enabled && (
+            <GrowthRecaps view={props.daily.view} />
           )}
-          <div className={ui.links}>
-            {!completed && (
-              <button className={css.link} onClick={() => record("节奏")}>
-                记一次沟通
-              </button>
-            )}
-            <button className={css.link} onClick={archive}>
-              查看其他思考 <ArrowRight size={16} />
-            </button>
-          </div>
-        </section>
+        </div>
+      ) : (
+        <>
+          <AssistantLink
+            notes={book.state.notes}
+            open={() => change({ ...view, assistant: true })}
+          />
+          {props.daily.view?.enabled && !view.id ? (
+            <>
+              <DailyAction
+                growth={props.daily}
+                {...{ book, box: props.journal.box, archive, open }}
+              />
+            </>
+          ) : active ? (
+            <Practice
+              key={active.note.id}
+              item={active}
+              {...{ book, clock, open, journal: props.journal, archive }}
+            />
+          ) : (
+            <section>
+              <TideHeading clock={clock}>
+                {completed ? "今天，先到这里。" : "今天，有什么想法？"}
+              </TideHeading>
+              {completed ? (
+                <div className={ui.past}>
+                  <small>今天的复盘</small>
+                  <Evidence text={completed.body} />
+                </div>
+              ) : (
+                <>
+                  <p className={ui.intro}>
+                    记下一件卡住你的事，或是一次做得不错的尝试。也可以从飞象导入今天的记录。
+                  </p>
+                  <button
+                    className={css.primary + " " + ui.full}
+                    onClick={() => record("问题")}
+                  >
+                    <Feather size={16} />
+                    记一个问题
+                  </button>
+                </>
+              )}
+              <div className={ui.links}>
+                {!completed && (
+                  <button className={css.link} onClick={() => record("节奏")}>
+                    记一次沟通
+                  </button>
+                )}
+                <button className={css.link} onClick={archive}>
+                  查看其他思考 <ArrowRight size={16} />
+                </button>
+              </div>
+            </section>
+          )}
+        </>
       )}
     </div>
   );

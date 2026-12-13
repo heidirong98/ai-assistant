@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowUpRight, ChevronRight, Sparkles } from "lucide-react";
+import type { Journal } from "../../review";
 import type { Book } from "./use-book";
 import type { Note, Message } from "../../../lib/state";
 import { articles, courses } from "../../../lib/content";
@@ -85,12 +86,18 @@ export function PocketAssistant({
   book,
   daily,
   back,
-  review,
+  journal,
+  backLabel = "返回成长",
+  reading,
+  questionDraft,
 }: {
   book: Book;
   daily: Growth;
   back: () => void;
-  review: (note: Note) => void;
+  journal: Journal;
+  backLabel?: string;
+  reading?: { title: string; body: string[]; remove: (sent?: boolean) => void };
+  questionDraft?: { value: string; edit: (value: string) => void };
 }) {
   const [data, show] = useState<Inbox>();
   const [error, fail] = useState(false);
@@ -119,17 +126,19 @@ export function PocketAssistant({
       <div className={css.split}>
         <button className={css.link} onClick={back}>
           <ArrowLeft size={16} />
-          返回成长
+          {backLabel}
         </button>
         <b>知行助手</b>
       </div>
       {data ? (
         <Assistant
           model={data.modelConfig}
+          reading={reading}
+          questionDraft={questionDraft}
           growth={daily.view}
           notes={book.state.notes}
           messages={data.recent}
-          review={review}
+          journal={journal}
           refresh={async () => {
             await Promise.all([load(), book.refresh()]);
           }}

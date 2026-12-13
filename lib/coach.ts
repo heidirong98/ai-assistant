@@ -72,7 +72,7 @@ export const practices = [
   },
 ];
 
-export function practiceFor(n: Note) {
+export function practiceFor(n: Pick<Note, "kind" | "body">) {
   if (n.kind === "节奏" || /催/.test(n.body)) return practices[0];
   return practices.find((p) => p.match.test(n.body))!;
 }

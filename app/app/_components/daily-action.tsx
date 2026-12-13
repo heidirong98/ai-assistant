@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronRight, Sprout, PenLine } from "lucide-react";
+import { ArrowRight, Sprout, PenLine } from "lucide-react";
 import type { Growth } from "../../use-growth";
 import { GrowthGoal } from "../../growth-goal";
 import type { Book } from "./use-book";
@@ -6,32 +6,20 @@ import { articles, courses, type Article } from "../../../lib/content";
 import css from "../mobile.module.css";
 import ui from "./daily-action.module.css";
 
-export function TodayLink({ growth, go }: { growth: Growth; go: () => void }) {
-  const entry = growth.view?.today;
-  if (!growth.view?.enabled || !entry) return null;
-  return (
-    <button className={ui.today} onClick={go}>
-      <Sprout size={19} />
-      <span>
-        <small>今日行动</small>
-        <b>{entry.action}</b>
-      </span>
-      <ChevronRight size={16} />
-    </button>
-  );
-}
+import { LetterEditor, PreviousDraft } from "../../letter";
+import type { Mailbox } from "../../use-mailbox";
 
 export function DailyAction({
   growth,
   book,
-  record,
+  box,
   archive,
   open,
 }: {
   growth: Growth;
   book: Book;
   open: (item: Article) => void;
-  record: (kind: string, source: string, id: string, question: string) => void;
+  box: Mailbox;
   archive: () => void;
 }) {
   const entry = growth.view?.today;
@@ -92,35 +80,39 @@ export function DailyAction({
               {n.kind === "复盘" ? "我的复盘" : "我的纠正"} · {n.body}
             </p>
           ))}
-          <div className={ui.buttons}>
-            <button
-              className={css.primary}
-              onClick={() =>
-                record(
-                  "复盘",
-                  "每日行动 · " + entry.day,
-                  entry.id,
-                  entry.action + " " + entry.verify,
-                )
-              }
-            >
-              <PenLine size={16} />
-              {replies.some((n) => n.kind === "复盘") ? "补充结果" : "写下结果"}
-            </button>
-            <button
-              className={css.link}
-              onClick={() =>
-                record(
-                  "随想",
-                  "判断纠正 · " + entry.day,
-                  entry.id,
-                  entry.understanding,
-                )
-              }
-            >
-              纠正判断
-            </button>
-          </div>
+          {box.orphan ? (
+            <PreviousDraft box={box} />
+          ) : box.draft && box.letter?.id === entry.id ? (
+            <LetterEditor box={box} offline={book.offline} />
+          ) : (
+            <div className={ui.buttons}>
+              <button
+                className={css.primary}
+                disabled={
+                  !!box.queued || box.busy || box.letter?.id !== entry.id
+                }
+                onClick={() => box.write()}
+              >
+                <PenLine size={16} />
+                {box.queued
+                  ? "回信待同步"
+                  : replies.some((n) => n.kind === "复盘")
+                    ? "补充结果"
+                    : "写下结果"}
+              </button>
+              <button
+                className={css.link}
+                disabled={
+                  !!box.queuedCorrection ||
+                  box.busy ||
+                  box.letter?.id !== entry.id
+                }
+                onClick={() => box.write({ body: "", correct: true })}
+              >
+                {box.queuedCorrection ? "纠正待同步" : "纠正判断"}
+              </button>
+            </div>
+          )}
           {study && (
             <details className={ui.study}>
               <summary>延伸研习 · {study.title}</summary>

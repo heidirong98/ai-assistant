@@ -1,4 +1,5 @@
 "use client";
+import { Cover } from "./cover";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -323,7 +324,7 @@ export function Courtyard({
                     className="story"
                     onClick={() => setReadingArticle(a)}
                   >
-                    <span className={"art a" + a.img} />
+                    <Cover article={a} />
                     <span className="summary">
                       <span className="meta">
                         <b className={"label c" + a.img}>{a.tag}</b>

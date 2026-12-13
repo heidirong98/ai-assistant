@@ -1,0 +1,111 @@
+.greeting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 4px 0 20px;
+}
+.greeting h1 {
+  margin: 0;
+  font-size: 29px;
+  font-weight: 650;
+}
+.shelf {
+  display: flex;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.shelf button,
+.back {
+  min-height: 44px;
+  font-weight: 500;
+  line-height: 1.45;
+  padding: 6px 8px;
+  color: #606c64;
+  position: relative;
+}
+.shelf button[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--pine);
+}
+.shelf button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  height: 2px;
+  bottom: 0;
+  left: 6px;
+  right: 6px;
+  background: var(--pine);
+}
+.back {
+  margin-bottom: 10px;
+  color: var(--pine);
+}
+.poem {
+  color: #374d41;
+  font: 500 17px/1.8 var(--serif);
+  white-space: pre-line;
+  letter-spacing: 0.05em;
+  padding: 10px 14px;
+}
+.poem small {
+  display: block;
+  font-size: 14px;
+  color: #647164;
+}
+@media (max-width: 620px) {
+  .greeting h1 {
+    font-size: 22px;
+  }
+  .greeting {
+    margin-bottom: 12px;
+  }
+  .shelf {
+    gap: 5px;
+  }
+  .shelf button {
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+}
+
+.filter {
+  margin-top: 18px;
+  max-width: 540px;
+}
+
+.compact {
+  display: none;
+}
+@media (max-width: 500px) {
+  .place {
+    display: none;
+  }
+  .compact {
+    display: inline;
+  }
+  .greeting h1 {
+    overflow-wrap: anywhere;
+  }
+}
+@media (min-width: 1240px) {
+  .library {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 36px;
+  }
+  .library > :nth-child(2) {
+    border-top: 0;
+  }
+  .library > div {
+    min-width: 0;
+  }
+  .library :global(.art) {
+    flex-basis: clamp(118px, 10vw, 154px);
+  }
+  .library :global(.meta) {
+    flex-wrap: wrap;
+  }
+}

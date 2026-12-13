@@ -157,7 +157,6 @@
   padding: 12px 14px;
   border-radius: 14px;
   background: var(--ground);
-  border-left: 2px solid var(--warm);
 }
 
 .journal .intro,
@@ -594,4 +593,26 @@
   .history[open] {
     animation: none;
   }
+}
+
+.sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: 15px;
+  margin: 14px 0;
+}
+.sections button {
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.sections button[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--pine);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }

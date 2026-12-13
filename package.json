@@ -10,6 +10,7 @@
     "build": "next build --webpack",
     "start": "next start -H 127.0.0.1 -p 3210",
     "test": "tsx --test tests/*.test.ts",
+    "test:ui": "node tests/interaction.mjs",
     "check": "next typegen && tsc --noEmit",
     "smoke": "node tests/smoke.mjs"
   },
@@ -25,6 +26,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/web-push": "^3.6.4",
+    "playwright": "1.60.0",
     "prettier": "^3.6",
     "tsx": "^4.20",
     "typescript": "^5.9"

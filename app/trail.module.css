@@ -1,0 +1,145 @@
+.trail {
+  container-type: inline-size;
+  padding: 20px;
+  min-width: 0;
+  color: var(--ink);
+  border-radius: 18px;
+  background: var(--surface, #fffefa);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.top,
+.period,
+.trail .top h2,
+.item summary,
+.pair strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.top {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.trail .top h2 {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.trail .top h2 svg {
+  margin: 0;
+  color: var(--pine);
+}
+.period {
+  gap: 4px;
+}
+.period button {
+  min-height: 44px;
+  border-radius: 12px;
+  min-width: 52px;
+  padding-inline: 8px;
+  font-size: 14px;
+  color: #58665c;
+}
+.period button[aria-pressed="true"] {
+  color: var(--pine);
+  background: var(--soft);
+  font-weight: 600;
+}
+.trail .empty,
+.trail .summary {
+  font-size: 14px;
+  margin-top: 10px;
+  color: #58665c;
+  line-height: 1.8;
+}
+.trail .summary {
+  font-size: 13px;
+  margin: 8px 0;
+}
+.path {
+  position: relative;
+}
+.item {
+  position: relative;
+  border-top: 1px solid var(--line);
+  padding: 4px 0;
+}
+.item summary {
+  cursor: pointer;
+  min-height: 46px;
+  font-size: 14px;
+  color: var(--pine);
+  list-style: none;
+}
+.item summary::-webkit-details-marker {
+  display: none;
+}
+.item summary time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.item summary span:nth-child(2) {
+  flex: none;
+  color: #905135;
+}
+.item summary .preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+.item[open] .preview {
+  visibility: hidden;
+}
+.item[open] summary > svg {
+  transform: rotate(180deg);
+}
+.pair {
+  display: grid;
+  gap: 16px;
+  padding: 4px 0 14px;
+}
+.pair div {
+  min-width: 0;
+}
+.pair strong {
+  font-weight: 550;
+  font-size: 13px;
+  color: #58665c;
+}
+.pair p {
+  font-size: 15px;
+  white-space: pre-wrap;
+  line-height: 1.8;
+  margin-top: 4px;
+}
+.pair div + div strong {
+  color: var(--pine);
+}
+.pair div + div p {
+  font: 600 17px/1.72 var(--serif);
+  color: var(--pine);
+}
+.older {
+  color: var(--pine);
+  min-height: 44px;
+  font-size: 14px;
+}
+@container (min-width:560px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 28px;
+  }
+  .pair div + div {
+    padding-left: 24px;
+    border-left: 1px solid var(--line);
+  }
+}
+@media (max-width: 380px) {
+  .trail {
+    padding: 16px;
+  }
+}

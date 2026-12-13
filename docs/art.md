@@ -9,3 +9,15 @@ One editorial artwork triptych, landscape 2:1 image. Three equal-width vertical 
 
 ## public/bamboo.png
 A very minimal traditional ink wash painting of two slender bamboo stalks rising in diagonal from bottom left with a few sprays of pointed, expressive, long elegant bamboo leaves. A faint second layer of distant bamboo. Japanese sumi-e style. Delicate, muted pale sage grey ink, varied strokes and brush texture on completely plain WHITE background. Isolated botanical vignette, portrait 3:4 aspect ratio, generous white space, graceful asymmetrical arrangement. A quiet hand drawn pale ink illustration for a traditional Chinese book margin. No text, no stamps no borders no characters no marks. No landscape.
+
+## 小橘来信与阅读封面
+
+2026 年 12 月为知行新绘的橘猫和江面场景来自内置 imagegen。晴日、荷塘和雪天按北京日期轮换。小橘划桨、打盹和举灯分别对应拆信、休息和回信。星星、灯和印记是独立的交互层。开启减弱动态效果时，保留点击和文字反馈，停用漂移、闪光和入场动画。图片没有用户文字。
+
+| 素材 | 生成提示词 |
+| --- | --- |
+| 小橘送信 | [晴日](../public/letters/arrival.webp.json)、[荷塘](../public/letters/lotus.webp.json)、[雪天](../public/letters/snow.webp.json) |
+| 旅途与回礼 | [划桨](../public/letters/paddle.webp.json)、[打盹](../public/letters/rest.webp.json)、[举灯](../public/letters/lantern.webp.json) |
+| 八篇内置选读的独立题图 | [两列四行封面图集](../public/reading/covers.webp.json) |
+
+[来信](../app/letter.tsx)只加载当前画面。[阅读题图](../app/cover.tsx)按内置文章顺序定位图集，私有藏书沿用主题配图。添加或调换内置选篇时同步核对图集顺序。素材已转成 WebP，提示词和生成时间与对应图片放在同一目录。

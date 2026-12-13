@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { watchLogout } from "../../logout";
 import { privateFetch } from "../../session";
 import { initial, type State } from "../../../lib/state";
 import type { Capture } from "../../../lib/pocket";
@@ -74,16 +75,15 @@ export function useBook() {
       navigator.serviceWorker
         .register("/sw.js", { scope: "/app", updateViaCache: "none" })
         .catch(() => say("离线快记暂不可用，可在线记录。"));
-    function lock() {
+    function lock(expired?: Event) {
       version.current++;
       setAuth({ mode: "login" });
       setFeed(empty);
       setQueue([]);
-      say("请重新登录书房。");
+      plans.current.clear();
+      say(expired ? "请重新登录书房。" : "");
     }
-    function stored(e: StorageEvent) {
-      if (e.key === "zhixing-logout") lock();
-    }
+    const stopWatching = watchLogout(() => lock());
     function disconnect() {
       setOffline(true);
     }
@@ -101,7 +101,6 @@ export function useBook() {
     window.addEventListener("pageshow", restored);
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("zhixing-expired", lock);
-    window.addEventListener("storage", stored);
     return () => {
       version.current++;
       window.removeEventListener("online", refresh);
@@ -110,7 +109,7 @@ export function useBook() {
       window.removeEventListener("pageshow", restored);
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("zhixing-expired", lock);
-      window.removeEventListener("storage", stored);
+      stopWatching();
     };
   }, [refresh]);
   useEffect(() => {
@@ -148,6 +147,7 @@ export function useBook() {
 
   async function capture(note: Capture) {
     if (busy || auth.mode !== "ready") return false;
+    say("");
     mark(true);
     let saved = false;
     try {
@@ -160,14 +160,13 @@ export function useBook() {
       await post({ action: "capture", note });
       if (saved) await discard(note.id);
       await refresh();
-      say("已存入私密内院 · 思考");
       return true;
     } catch {
       if (saved) {
         setQueue(await pending().catch(() => [note]));
-        say("已暂存到本机，联网登录后将重试。");
+        if (!note.followUpId) say("已暂存到本机，联网登录后将重试。");
       } else say("保存失败，请保留文字再试。");
-      return saved;
+      return saved ? ("queued" as const) : false;
     } finally {
       mark(false);
     }

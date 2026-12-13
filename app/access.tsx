@@ -10,6 +10,8 @@ import {
   UserRound,
 } from "lucide-react";
 import { Courtyard } from "./courtyard";
+import { announceLogout, watchLogout } from "./logout";
+import { confirmLogout } from "./use-draft-warning";
 import "./access.css";
 
 type Identity =
@@ -29,13 +31,7 @@ export async function submit(action: Action, form?: HTMLFormElement) {
     });
     const result = await response.json();
     if (!response.ok) return result.error || "操作失败，请再试一次。";
-    if (action === "logout") {
-      try {
-        window.localStorage.setItem("zhixing-logout", String(Date.now()));
-      } catch {
-        // The session is already revoked. Other tabs also check on focus.
-      }
-    }
+    if (action === "logout") announceLogout();
     return "";
   } catch {
     return "暂时无法连接知行，请稍后再试。";
@@ -176,8 +172,13 @@ export function Access({
           );
       }
     }
-    function storage(e: StorageEvent) {
-      if (e.key === "zhixing-logout") check();
+    const stopWatching = watchLogout(() => {
+      version++;
+      showGate(false);
+      set({ mode: "login" });
+    });
+    function visible() {
+      if (!document.hidden) void check();
     }
     function expired() {
       version++;
@@ -186,13 +187,14 @@ export function Access({
     }
     check();
     window.addEventListener("zhixing-expired", expired);
-    window.addEventListener("storage", storage);
+    document.addEventListener("visibilitychange", visible);
     window.addEventListener("focus", check);
     window.addEventListener("pageshow", check);
     return () => {
       version++;
       window.removeEventListener("zhixing-expired", expired);
-      window.removeEventListener("storage", storage);
+      stopWatching();
+      document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("focus", check);
       window.removeEventListener("pageshow", check);
     };
@@ -279,9 +281,9 @@ export function Account({ username }: { username: string }) {
         <button
           className="plain"
           onClick={async () => {
+            if (!confirmLogout()) return;
             const message = await submit("logout");
             if (message) report(message);
-            else location.reload();
           }}
         >
           <LogOut size={16} />

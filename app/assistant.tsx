@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import type { Message, Note } from "../lib/state";
+import type { Journal } from "./review";
 import type { ModelInfo } from "../lib/model";
 import type { GrowthView } from "../lib/growth";
 import { supportsWeb } from "../lib/followups";
@@ -27,9 +28,10 @@ type Props = {
   notes: Note[];
   messages: Message[];
   refresh: () => Promise<void>;
-  review: (note: Note) => void;
+  journal: Journal;
   source: (item: Source, label: string) => ReactNode;
-  reading?: { title: string; body: string[]; remove: () => void };
+  reading?: { title: string; body: string[]; remove: (sent?: boolean) => void };
+  questionDraft?: { value: string; edit: (value: string) => void };
   quick?: {
     active: boolean;
     draft: string;
@@ -49,13 +51,14 @@ export function Assistant({
   refresh,
   source,
   reading,
-  review,
+  journal,
+  questionDraft,
   quick,
 }: Props) {
   const { working, steps, run, stop, notice, unsynced } = useAssistant(refresh);
   const [local, edit] = useState("");
-  const question = quick?.draft ?? local;
-  const ask = quick?.edit ?? edit;
+  const question = quick?.draft ?? questionDraft?.value ?? local;
+  const ask = quick?.edit ?? questionDraft?.edit ?? edit;
   const [refer, allow] = useState<boolean>();
   const [web, enableWeb] = useState(false);
   const [query, search] = useState("");
@@ -118,7 +121,7 @@ export function Assistant({
       continueFrom(undefined);
       select(undefined);
       allow(undefined);
-      reading?.remove();
+      reading?.remove(true);
       requestAnimationFrame(() => {
         const latest = document.getElementById("chat-0");
         if (
@@ -183,7 +186,7 @@ export function Assistant({
           {(reading || previous || task) && (
             <div className={ui.context}>
               {reading && (
-                <button disabled={busy} onClick={reading.remove}>
+                <button disabled={busy} onClick={() => reading.remove()}>
                   附带《{reading.title}》
                   {reading.body.join("\n").length > 8000 ? "前 8000 字" : ""}
                   <X size={15} />
@@ -207,6 +210,14 @@ export function Assistant({
                 </button>
               )}
             </div>
+          )}
+          {reading && (
+            <details className={ui.preview}>
+              <summary>
+                {connected ? "核对本次附带的原文" : "查看选中的原文"}
+              </summary>
+              <p>{reading.body.join("\n").slice(0, 8000)}</p>
+            </details>
           )}
           <form
             onSubmit={(e) => {
@@ -263,6 +274,7 @@ export function Assistant({
                     type="button"
                     disabled={busy}
                     onClick={() => allow(!book)}
+                    aria-label="查我的书房"
                   >
                     <Library size={15} />
                     查我的书房{book && <Check size={14} />}
@@ -356,7 +368,7 @@ export function Assistant({
         <FollowupList
           notes={notes}
           busy={busy}
-          review={review}
+          journal={journal}
           resume={(note) =>
             resume(
               turns.find((m) => m.agent && "agent:" + m.agent.id === note.id),

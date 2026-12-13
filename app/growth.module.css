@@ -196,15 +196,6 @@
   align-self: flex-start;
   margin-top: 3px;
 }
-.optional summary {
-  cursor: pointer;
-  color: var(--pine);
-  font-size: 14px;
-  padding: 5px 4px;
-}
-.optional[open] summary {
-  margin-bottom: 10px;
-}
 .reply {
   align-items: baseline;
   background: #eaf1e9;
@@ -247,15 +238,13 @@
   margin-top: 7px;
   color: #495c50;
 }
-.target,
-.form label {
+.target {
   display: block;
   margin-top: 18px;
   font-weight: 550;
   font-size: 14px;
 }
-.target textarea,
-.form textarea {
+.target textarea {
   display: block;
   resize: vertical;
   line-height: 1.8;
@@ -312,8 +301,7 @@
   .actions {
     gap: 9px;
   }
-  .target textarea,
-  .form textarea {
+  .target textarea {
     font-size: 16px;
   }
   .actions .forget {

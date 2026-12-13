@@ -9,6 +9,7 @@ export function useGrowth(
   revision: string,
   todayOnly = false,
   includeRecaps = !todayOnly,
+  paused = false,
 ) {
   const [view, setView] = useState<GrowthView>();
   const [error, report] = useState("");
@@ -17,7 +18,7 @@ export function useGrowth(
   const writing = useRef(false);
   const sequence = useRef(0);
   const refresh = useCallback(async () => {
-    if (!active || writing.current) return;
+    if (!active || paused || writing.current) return;
     const id = ++sequence.current;
     try {
       const res = await privateFetch(
@@ -37,7 +38,7 @@ export function useGrowth(
     } catch {
       if (sequence.current === id) report("没有读到成长记录，请刷新重试。");
     }
-  }, [active, todayOnly, includeRecaps, before]);
+  }, [active, paused, todayOnly, includeRecaps, before]);
   useEffect(() => {
     if (active) void refresh();
     else {
@@ -50,7 +51,7 @@ export function useGrowth(
   }, [active, revision, refresh]);
   const pending = view?.status === "pending" || view?.status === "working";
   useEffect(() => {
-    if (!active) return;
+    if (!active || paused) return;
     const update = () => {
       if (!document.hidden) void refresh();
     };
@@ -73,7 +74,7 @@ export function useGrowth(
       window.removeEventListener("online", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [active, pending, refresh, view, error]);
+  }, [active, paused, pending, refresh, view, error]);
 
   async function change(
     action: "goal" | "enable" | "pause" | "reset" | "retry",

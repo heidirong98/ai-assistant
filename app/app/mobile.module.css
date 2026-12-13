@@ -5,7 +5,7 @@
   --surface-glass: rgba(250, 249, 245, 0.82);
   --ink-1: #171c1a;
   --ink-2: #4a534f;
-  --ink-3: #7f8783;
+  --ink-3: #626e66;
   --pine: #195448;
   --pine-hover: #123f36;
   --pine-soft: rgba(25, 84, 72, 0.085);
@@ -27,6 +27,7 @@
   --dim: var(--ink-3);
   --line: var(--border);
   --gutter: clamp(18px, 5.2vw, 28px);
+  --dock-space: calc(94px + env(safe-area-inset-bottom));
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   width: min(100%, 540px);
@@ -136,6 +137,9 @@
   vertical-align: -2px;
 }
 
+.phone :is(button, a, summary, input, textarea, select) {
+  scroll-margin-block: 24px calc(105px + env(safe-area-inset-bottom));
+}
 .phone button,
 .phone a,
 .phone summary {
@@ -235,7 +239,26 @@
   gap: 16px;
 }
 
-/* Keep the two activities on separate surfaces. */
+.receipt {
+  color: var(--pine);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.receipt span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.receipt p {
+  line-height: 1.7;
+  font-size: 16px;
+  white-space: pre-wrap;
+  padding: 10px 0;
+}
+.receipt button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
 .todayLine,
 .modes {
   display: flex;
@@ -387,8 +410,8 @@
 }
 
 .headAction {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -408,7 +431,7 @@
   justify-content: center;
   gap: 4px;
   color: var(--pine);
-  min-height: 40px;
+  min-height: 44px;
   font-size: 13.5px;
   font-weight: 500;
   text-decoration: none;
@@ -422,7 +445,7 @@
   align-items: center;
   gap: 5px;
   padding: 0 12px 0 13px;
-  height: 34px;
+  min-height: 44px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -488,38 +511,6 @@
 }
 .phone .paces button[aria-pressed="true"] svg {
   color: var(--pine);
-}
-
-/* Filter Pill Chips */
-.chips {
-  display: flex;
-  overflow-x: auto;
-  gap: 8px;
-  scrollbar-width: none;
-  padding: 2px var(--gutter);
-  margin: 0 calc(-1 * var(--gutter));
-}
-.chips::-webkit-scrollbar {
-  display: none;
-}
-
-.chips button {
-  min-height: 34px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 500;
-  flex: none;
-}
-
-.phone .chips button[aria-pressed="true"] {
-  background: var(--ink-1);
-  border-color: var(--ink-1);
-  color: #fff;
-  font-weight: 550;
 }
 
 /* Section Headers */
@@ -846,35 +837,6 @@ details.card summary svg {
   color: var(--ink-3);
 }
 
-/* Search Bar */
-.phone .search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid var(--border);
-  border-radius: 15px;
-  background: var(--surface);
-  padding: 0 15px;
-  min-height: 46px;
-  box-shadow: var(--shadow-sm);
-  color: var(--ink-3);
-}
-.phone .search:focus-within {
-  border-color: var(--pine-border);
-  box-shadow: 0 0 0 3px var(--pine-soft);
-  color: var(--pine);
-}
-.search input {
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  color: var(--ink-1);
-}
-.search input:focus-visible {
-  outline: none;
-}
-
 /* Notes & Entries Card */
 .notesCard {
   background: var(--surface);
@@ -940,15 +902,6 @@ details.card[open] summary:after {
   box-shadow:
     var(--shadow-md),
     0 0 0 3px var(--pine-soft);
-}
-
-.paperSource {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
 }
 
 .phone .paper textarea {
@@ -1047,7 +1000,7 @@ details.card[open] summary:after {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 999px;
   background: var(--surface);
@@ -1107,6 +1060,9 @@ details.card[open] summary:after {
 }
 
 /* Floating Frosted Capsule Dock */
+.phone .dock[hidden] {
+  display: none;
+}
 .phone .dock {
   position: fixed;
   z-index: 6;
@@ -1164,6 +1120,7 @@ details.card[open] summary:after {
 
 /* Floating Toast */
 .notice {
+  pointer-events: none;
   position: fixed;
   z-index: 12;
   left: 50%;
@@ -1226,5 +1183,56 @@ details.card[open] summary:after {
   .phone a,
   .phone summary {
     transition: none;
+  }
+}
+
+.storyTools {
+  margin-top: 22px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.storyTools > button {
+  justify-self: start;
+}
+.shortcuts {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.shortcuts button {
+  justify-content: flex-start;
+  flex: 1;
+  min-height: 48px;
+  min-width: max-content;
+  font-size: 14px;
+  color: var(--pine);
+  border-radius: 12px;
+  padding: 4px 10px;
+}
+.shortcuts button:hover:not(:disabled) {
+  background: var(--pine-soft);
+}
+.shortcuts button svg:last-child {
+  margin-left: auto;
+  color: var(--ink-2);
+}
+@media (max-width: 365px) {
+  .shortcuts button {
+    font-size: 13px;
+    padding: 4px;
+    gap: 5px;
+  }
+  .modes {
+    gap: 4px;
+  }
+  .todayLine {
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .todayLine .date {
+    gap: 6px;
   }
 }

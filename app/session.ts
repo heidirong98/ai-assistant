@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { initial, State } from "../lib/state";
+import { initial, State, type Note } from "../lib/state";
 import type { ModelInfo } from "../lib/model";
 export async function privateFetch(url: string, options?: RequestInit) {
   const res = await fetch(url, options);
@@ -85,5 +85,59 @@ export function useSession() {
       busy.current = false;
     }
   }
-  return { s, status, toast, save, say, refresh, modelConfig, setModelConfig };
+  // Quick additions only append. A stale desktop must never replace a more
+  // recent phone edit. Reuse the inbox id when a response got lost in transit.
+  const retry = useRef<Note | null>(null);
+  async function append(note: Note) {
+    if (busy.current || status !== "ok") {
+      say("书房正在更新，请稍后再试");
+      return false;
+    }
+    const last = retry.current;
+    if (
+      last &&
+      last.body === note.body &&
+      last.source === note.source &&
+      last.kind === note.kind &&
+      last.followUpId === note.followUpId
+    )
+      note = last;
+    retry.current = note;
+    busy.current = true;
+    try {
+      const res = await privateFetch("/api/mobile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "capture", note }),
+      });
+      if (!res.ok) return false;
+      retry.current = null;
+      try {
+        await refresh();
+      } catch {
+        // The server already acknowledged the append. Never prompt a second submission.
+        if (!ref.current.notes.some((n) => n.id === note.id)) {
+          ref.current = { ...ref.current, notes: [note, ...ref.current.notes] };
+          show(ref.current);
+        }
+        say("已保存，暂时无法刷新其余内容。");
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      busy.current = false;
+    }
+  }
+  return {
+    s,
+    status,
+    toast,
+    save,
+    append,
+    say,
+    refresh,
+    modelConfig,
+    setModelConfig,
+  };
 }

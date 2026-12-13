@@ -421,3 +421,20 @@
     min-height: 40px;
   }
 }
+
+.preview {
+  font-size: 14px;
+  color: var(--pine);
+  overflow-wrap: anywhere;
+}
+.preview summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 10px 0;
+}
+.preview p {
+  padding: 14px 0;
+  white-space: pre-wrap;
+  color: #374d42;
+  line-height: 1.8;
+}

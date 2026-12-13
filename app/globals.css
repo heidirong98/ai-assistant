@@ -390,16 +390,6 @@ h1 {
   transform: rotate(-4deg);
   flex: none;
 }
-.poem {
-  font: 500 17px/1.7 var(--serif);
-  color: #485246;
-  letter-spacing: 0.07em;
-}
-.poem small {
-  font: 14px var(--serif);
-  margin-left: 6px;
-  color: #727464;
-}
 .paces {
   gap: 12px;
   margin-top: 25px;
@@ -896,10 +886,12 @@ button.toast {
   .shell aside,
   .shell:not(.mini) aside {
     width: 225px;
+    visibility: hidden;
     transform: translateX(-100%);
     transition: transform 0.2s;
   }
   .shell.mobile aside {
+    visibility: visible;
     transform: none;
   }
   .shade {
@@ -919,12 +911,6 @@ button.toast {
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }
-  .columns > .stack {
-    display: contents;
-  }
-  .columns .stack:first-child > .box:last-child {
-    order: 4;
-  }
   .art {
     flex-basis: 136px;
     aspect-ratio: 1.5;
@@ -943,10 +929,17 @@ button.toast {
   }
   header {
     height: 66px;
-    gap: 10px;
+    gap: 6px;
+  }
+  header > .phone,
+  header > .search,
+  header > .primary {
+    min-height: 44px;
+    min-width: 44px;
   }
   header strong {
-    padding-left: 11px;
+    white-space: nowrap;
+    padding-left: 8px;
     font-size: 16px;
   }
   .search {
@@ -958,7 +951,6 @@ button.toast {
   }
   .search span,
   kbd,
-  .poem small,
   .desc {
     display: none;
   }
@@ -985,10 +977,6 @@ button.toast {
   .date {
     font-size: 11px;
     gap: 6px;
-  }
-  .poem {
-    font-size: 15px;
-    letter-spacing: 0;
   }
   .paces {
     margin-top: 27px;

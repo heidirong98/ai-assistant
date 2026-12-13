@@ -14,12 +14,12 @@ import {
   Leaf,
   LockKeyhole,
   Mountain,
+  Moon,
   PenLine,
   RefreshCw,
-  Search,
+  Sparkles,
   Sun,
   UserRound,
-  X,
 } from "lucide-react";
 import {
   articles,
@@ -31,12 +31,27 @@ import {
 import { dailyPlan } from "../../../lib/daily";
 import { dailyFocus } from "../../../lib/coach";
 import { kinds, type Capture } from "../../../lib/pocket";
-import type { Note, State } from "../../../lib/state";
+import { linkedReviews, type Note, type State } from "../../../lib/state";
 import { useBook, type Book } from "./use-book";
+import {
+  Find,
+  Filters,
+  matchesNote,
+  contains,
+  inNoteState,
+  inReadingState,
+} from "../../find";
+import { useReadingPanels } from "./use-reading-panels";
 import { useGrowth } from "../../use-growth";
-import { TodayLink } from "./daily-action";
+import { Postcard, letterQuestion } from "../../letter";
+import { useMailbox } from "../../use-mailbox";
+import { useDraftWarning } from "../../use-draft-warning";
+import { Classify, Jot, useJots } from "../../jot";
+import { guessKind, type Letter } from "../../../lib/letter";
+import { PocketAssistant } from "./pocket-assistant";
 import { DueFollowups } from "../../assistant-followups";
 import { GrowthCoach, type GrowthView } from "./coach";
+import { Cover } from "../../cover";
 import { Emblem } from "./emblem";
 import { JournalDate } from "./journal-date";
 import { Voyage } from "./voyage";
@@ -60,11 +75,9 @@ const stamp = (time: number) =>
     minute: "2-digit",
   });
 const blank = {
-  kind: "随想",
+  kind: undefined as string | undefined,
   body: "",
   source: "随身快记",
-  question: "",
-  followUpId: undefined as string | undefined,
 };
 function Stories({
   list,
@@ -79,7 +92,11 @@ function Stories({
     <section className={css.stories}>
       {list.map((a, i) => (
         <button key={a.title + i} className={css.story} onClick={() => open(a)}>
-          <Emblem img={a.img} />
+          <Cover
+            article={a}
+            className={css.emblem}
+            fallback={<Emblem img={a.img} />}
+          />
           <span className={css.storyBody}>
             <span className={css.storyMeta}>
               <span className={css.tagBadge}>{a.tag}</span>
@@ -106,48 +123,76 @@ function Stories({
     </section>
   );
 }
-function Explore({ open, book }: { open: (a: Article) => void; book: Book }) {
-  const [query, search] = useState("");
-  const [tag, choose] = useState("全部");
+function Explore({
+  open,
+  book,
+  query,
+  search,
+  tag,
+  choose,
+  status,
+  select,
+}: {
+  open: (a: Article) => void;
+  book: Book;
+  query: string;
+  search: (q: string) => void;
+  tag: string;
+  choose: (t: string) => void;
+  status: string;
+  select: (status: string) => void;
+}) {
   const library = (book.state.library ?? []).map((a) => ({ ...a, img: 3 }));
-  const list = [...library, ...articles].filter(
+  const all = [...library, ...articles];
+  const list = all.filter(
     (a) =>
-      (tag === "全部" ||
-        tag === a.tag ||
-        (tag === "收藏" && book.state.stars.includes(a.title)) ||
-        (tag === "藏书" && "id" in a)) &&
-      [a.title, a.tag, ...a.body]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+      (tag === "全部" || a.tag === tag) &&
+      inReadingState(
+        status,
+        a.title,
+        book.state.read,
+        book.state.stars,
+        "id" in a,
+      ) &&
+      contains(query, a.title, a.tag, a.desc, a.ask, ...a.body),
   );
   return (
     <div className={css.stack}>
-      <label className={css.search}>
-        <Search size={18} />
-        <input
-          type="search"
-          placeholder="搜索短读与藏书"
-          aria-label="搜索短读与藏书"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-        />
-      </label>
-      <div className={css.chips}>
-        {[
-          "全部",
-          ...(book.auth.mode === "ready" ? ["收藏", "藏书"] : []),
-          ...new Set(articles.map((a) => a.tag)),
-        ].map((t) => (
-          <button key={t} aria-pressed={tag === t} onClick={() => choose(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
+      <Find
+        label="搜索短读与藏书"
+        value={query}
+        edit={search}
+        count={list.length}
+      />
+      <Filters
+        reading
+        guest={book.auth.mode !== "ready"}
+        status={status}
+        select={select}
+        categories={[...new Set(all.map((a) => a.tag))]}
+        category={tag}
+        choose={choose}
+      />
       {list.length ? (
         <Stories {...{ list, open, book }} />
       ) : (
-        <p className={css.muted}>暂无内容。换个分类或关键词试试。</p>
+        <div className={css.card}>
+          <p className={css.muted}>
+            {!query && status === "私人藏书" && !library.length
+              ? "在电脑端的「感知」里收入藏书，就可以在这里读了。"
+              : "没有找到匹配的文章。"}
+          </p>
+          <button
+            className={css.link}
+            onClick={() => {
+              search("");
+              choose("全部");
+              select("全部");
+            }}
+          >
+            查看全部文章
+          </button>
+        </div>
       )}
     </div>
   );
@@ -164,27 +209,26 @@ function CapturePage({
   finish: (note: Capture) => void;
 }) {
   const sending = useRef(false);
+  const [receipt, saveReceipt] = useState<Capture>();
+  const [unfold, expand] = useState(false);
   const [listening, listen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  const original =
-    draft.kind === "复盘" &&
-    book.state.notes.find((n) => n.id === draft.followUpId);
-  const daily =
-    draft.followUpId?.startsWith("growth:") &&
-    ["复盘", "随想"].includes(draft.kind);
+  const kind = draft.kind || guessKind(draft.body);
   async function save() {
     if (listening || sending.current || !draft.body.trim()) return;
     sending.current = true;
     const note: Capture = {
-      kind: draft.kind,
+      kind,
       source: draft.source,
-      followUpId: draft.kind === "复盘" || daily ? draft.followUpId : undefined,
       body: draft.body.trim(),
       id: crypto.randomUUID(),
       time: Date.now(),
     };
     try {
-      if (await book.capture(note)) {
+      const saved = await book.capture(note);
+      if (saved) {
+        saveReceipt(saved === true ? note : undefined);
+        expand(false);
         set(blank);
         finish(note);
       }
@@ -194,66 +238,36 @@ function CapturePage({
   }
   return (
     <div className={css.stack}>
-      <div className={css.chips}>
-        {kinds.map((k) => (
-          <button
-            key={k}
-            disabled={listening || book.busy}
-            aria-pressed={draft.kind === k}
-            onClick={() => set({ ...draft, kind: k })}
-          >
-            {k}
-          </button>
-        ))}
-      </div>
-      {original && (
-        <section className={css.card}>
-          <small>原记录 · {original.signal || original.kind}</small>
-          <p>{original.body}</p>
-          {original.hypothesis && <p>当时的思路 · {original.hypothesis}</p>}
-          <b>{draft.question}</b>
-        </section>
-      )}
-      {daily && (
-        <section className={css.card}>
-          <small>
-            {draft.kind === "复盘" ? "回看行动与验证标准" : "知行目前的判断"}
-          </small>
-          <p>{draft.question}</p>
-        </section>
-      )}
       <section className={css.paper}>
-        {draft.source !== blank.source && (
-          <div className={css.paperSource}>
-            <small>来自 · {draft.source}</small>
-            <button
-              aria-label="取消关联"
-              onClick={() =>
-                set({ ...draft, source: blank.source, followUpId: undefined })
-              }
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
         <textarea
           aria-label="快记内容"
           ref={field}
           value={draft.body}
-          onChange={(e) => set({ ...draft, body: e.target.value })}
+          onChange={(e) => {
+            saveReceipt(undefined);
+            set({ ...draft, body: e.target.value });
+          }}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              (e.metaKey || e.ctrlKey) &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              void save();
+            }
+          }}
           disabled={book.busy}
           maxLength={12000}
-          rows={7}
+          rows={5}
           placeholder={
-            daily && draft.kind === "随想"
-              ? "哪里理解错了？还需要补充什么细节？"
-              : draft.kind === "问题"
-                ? "今天，什么问题值得再想一次？"
-                : draft.kind === "节奏"
-                  ? "当时发生了什么？我在担心什么？"
-                  : draft.kind === "复盘"
-                    ? "试过以后，有什么改变？"
-                    : "此刻，想记下什么？"
+            draft.kind === "问题"
+              ? "今天，什么问题值得再想一次？"
+              : draft.kind === "节奏"
+                ? "当时发生了什么？我在担心什么？"
+                : draft.kind === "复盘"
+                  ? "试过以后，有什么改变？"
+                  : "此刻，想记下什么？"
           }
         />
         <div className={css.paperMeta}>
@@ -263,6 +277,13 @@ function CapturePage({
           <small>{draft.body.length} 字</small>
         </div>
       </section>
+      <Classify
+        body={draft.body}
+        kind={draft.kind}
+        select={(kind) => set({ ...draft, kind })}
+        disabled={listening || book.busy}
+        notes={book.state.notes}
+      />
       <Voice
         disabled={book.busy}
         listening={listening}
@@ -282,6 +303,24 @@ function CapturePage({
         {book.busy ? "保存中…" : book.offline ? "暂存到本机" : "保存快记"}
         <ArrowRight size={17} />
       </button>
+      {receipt && !draft.body && (
+        <div className={css.receipt} role="status">
+          <div className={css.split}>
+            <span>
+              <Check size={15} />
+              已存为私密{receipt.kind}
+            </span>
+            <button
+              aria-expanded={unfold}
+              onClick={() => expand(!unfold)}
+              className={css.link}
+            >
+              {unfold ? "收起" : "查看刚才的思考"} <ChevronRight size={15} />
+            </button>
+          </div>
+          {unfold && <p>{receipt.body}</p>}
+        </div>
+      )}
       {book.queue.length > 0 && (
         <section className={css.card}>
           <h2>待同步 · {book.queue.length}</h2>
@@ -352,18 +391,69 @@ export function Pocket() {
   const { auth, state: s, mutate } = book;
   const ready = auth.mode === "ready";
   const daily = useGrowth(
-    ready && (tab === 0 || tab === 3),
+    ready,
     s.rev + ":" + (s.inboxCursor || ""),
     true,
     tab === 3,
+    tab !== 0 && tab !== 3,
   );
   const checking = auth.mode === "loading";
   const [clock, tick] = useState<Date | null>(null);
   const [draft, set] = useState(blank);
-  const [story, read] = useState<Article | null>(null);
+  const { story, discussion, read, discuss, back, leave } = useReadingPanels(
+    path,
+    ready,
+  );
   const [growth, setGrowth] = useState<GrowthView>({});
   const [filter, filterBy] = useState("全部");
-  const [reading, setReading] = useState(false);
+  const [archiveQuery, findNotes] = useState("");
+  const [section, switchTo] = useState("来信");
+  const reading = section === "阅读";
+  const [query, search] = useState("");
+  const [tag, chooseTag] = useState("全部");
+  const [readingState, setReadingState] = useState("全部");
+  const [noteState, setNoteState] = useState("全部");
+  const jot = useJots(ready);
+  const box = useMailbox({
+    notes: s.notes,
+    now: clock,
+    ready,
+    entry: daily.view?.enabled ? daily.view.today : undefined,
+    pending: book.queue,
+    submit: book.capture,
+  });
+  const journal = {
+    box,
+    jot,
+    offline: book.offline,
+    pending: book.queue,
+    submit: book.capture,
+  };
+  const [typing, keyboard] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const resize = () => {
+      const target = document.activeElement;
+      const open =
+        innerHeight - viewport.height > 130 &&
+        (target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement);
+      keyboard(open);
+      if (
+        open &&
+        target.getBoundingClientRect().bottom >
+          viewport.offsetTop + viewport.height
+      )
+        target.scrollIntoView({ block: "center" });
+    };
+    viewport.addEventListener("resize", resize);
+    document.addEventListener("focusout", resize);
+    return () => {
+      viewport.removeEventListener("resize", resize);
+      document.removeEventListener("focusout", resize);
+    };
+  }, []);
   const [rotation, rotate] = useState(0);
   const [guestPace, choose] = useState<number | null>(null);
   const [depth, setDepth] = useState(12);
@@ -383,45 +473,45 @@ export function Pocket() {
     if (!ready) {
       set(blank);
       setGrowth({});
-      read(null);
+      switchTo("来信");
+      search("");
+      chooseTag("全部");
+      findNotes("");
+      filterBy("全部");
+      setReadingState("全部");
+      setNoteState("全部");
     }
   }, [ready]);
-  useEffect(() => {
-    read(null);
-    window.scrollTo(0, 0);
-  }, [path]);
-  useEffect(() => {
-    if (!draft.body) return;
-    function warn(e: BeforeUnloadEvent) {
-      e.preventDefault();
-      e.returnValue = true;
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [draft.body]);
+  useDraftWarning(!!draft.body.trim());
   function go(index: number, view: GrowthView = {}) {
     if (index === 3) setGrowth(view);
-    read(null);
+    leave();
+    if (index === 0 && tab === 0) switchTo("来信");
     if (path !== tabs[index][0])
       window.history.pushState(null, "", tabs[index][0]);
     window.scrollTo(0, 0);
   }
-  function record(
-    kind = "随想",
-    source = blank.source,
-    followUpId?: string,
-    question = "",
-  ) {
-    if (!draft.body.trim())
-      set({ ...blank, kind, source, followUpId, question });
-    else book.say("先接着写上次的草稿，原有来源已保留。");
+  function record(kind: string) {
+    if (!draft.body.trim()) set({ ...blank, kind });
+    else book.say("先接着写上次的草稿。");
     go(2);
   }
   function open(a: Article) {
     read(a);
-    window.scrollTo(0, 0);
     if (ready && !s.read.includes(a.title))
       void mutate({ action: "read", title: a.title, value: true });
+  }
+  function ask(text: string, attached?: Article) {
+    const id = attached
+      ? "ask:read:" + attached.title
+      : "ask:letter:" + box.letter?.day + ":" + box.letter?.id;
+    const saved = jot(id);
+    if (!saved.draft.body)
+      saved.set({ body: text.slice(0, 2000), initial: text.slice(0, 2000) });
+    discuss({ id, attached, back: story ? "阅读" : "今日" });
+  }
+  function askLetter(l: Letter) {
+    ask(letterQuestion(l, box.answer));
   }
   const day = clock?.toLocaleDateString("sv-SE");
   const today =
@@ -429,16 +519,52 @@ export function Pocket() {
       ? readingFor(s, clock, ready ? null : guestPace, rotation)
       : null;
   const starred = story && s.stars.includes(story.title);
-  const visible = s.notes.filter((n) => filter === "全部" || n.kind === filter);
+  const reviews = useMemo(() => linkedReviews(s.notes), [s.notes]);
+  const visible = s.notes.filter(
+    (n) =>
+      (filter === "全部" || n.kind === filter) &&
+      inNoteState(n, noteState, reviews.has(n.id)) &&
+      matchesNote(n, archiveQuery),
+  );
+  const prompt = discussion && jot(discussion.id);
+  const selected = discussion?.attached;
   const storyNotes = story
     ? s.notes.filter((n) => n.source === story.title)
     : [];
   return (
     <>
-      {story ? (
+      {ready && discussion && prompt ? (
+        <div className={css.content}>
+          <PocketAssistant
+            book={book}
+            daily={daily}
+            back={back}
+            backLabel={"返回" + discussion.back}
+            questionDraft={{
+              value: prompt.draft.body,
+              edit: (body) => prompt.set({ ...prompt.draft, body }),
+            }}
+            reading={
+              selected && !prompt.draft.detached
+                ? {
+                    title: selected.title,
+                    body: selected.body,
+                    remove: (sent) =>
+                      prompt.set(
+                        sent
+                          ? { body: "", detached: true }
+                          : { ...prompt.draft, detached: true },
+                      ),
+                  }
+                : undefined
+            }
+            journal={journal}
+          />
+        </div>
+      ) : story && (ready || articles.includes(story)) ? (
         <div key={story.title} className={css.view}>
           <div className={css.readerBar}>
-            <button className={css.readerBtn} onClick={() => read(null)}>
+            <button className={css.readerBtn} onClick={back}>
               <ArrowLeft size={16} />
               返回
             </button>
@@ -469,13 +595,32 @@ export function Pocket() {
               <span className={css.quoteLabel}>思考提示</span>
               {story.ask}
             </div>
-            <button
-              className={css.primary}
-              onClick={() => record("问题", story.title)}
-            >
-              <PenLine size={16} />
-              写下思考
-            </button>
+            {ready ? (
+              <div className={css.storyTools}>
+                <Jot
+                  key={story.title}
+                  {...jot("read:" + story.title)}
+                  source={story.title}
+                  notes={s.notes}
+                  submit={book.capture}
+                  offline={book.offline}
+                  reading
+                />
+                <button
+                  className={css.link}
+                  onClick={() =>
+                    ask(story.ask || "这篇内容里，哪个观点最值得验证？", story)
+                  }
+                >
+                  <Sparkles size={16} />
+                  就这篇问
+                </button>
+              </div>
+            ) : (
+              <button className={css.primary} onClick={() => go(4)}>
+                登录后写下思考
+              </button>
+            )}
             {storyNotes.length > 0 && (
               <div className={`${css.notesCard} ${css.readerNotes}`}>
                 {storyNotes.map((n) => (
@@ -502,20 +647,24 @@ export function Pocket() {
                 </button>
               </div>
               <div className={css.todayLine}>
-                {clock ? <JournalDate clock={clock} /> : <span />}
+                {clock ? (
+                  <JournalDate
+                    clock={clock}
+                    timeZone={section === "来信" ? "Asia/Shanghai" : undefined}
+                  />
+                ) : (
+                  <span />
+                )}
                 <div className={css.modes} role="group" aria-label="今日内容">
-                  <button
-                    aria-pressed={!reading}
-                    onClick={() => setReading(false)}
-                  >
-                    夜航
-                  </button>
-                  <button
-                    aria-pressed={reading}
-                    onClick={() => setReading(true)}
-                  >
-                    阅读
-                  </button>
+                  {["来信", "夜航", "阅读"].map((name) => (
+                    <button
+                      key={name}
+                      aria-pressed={section === name}
+                      onClick={() => switchTo(name)}
+                    >
+                      {name}
+                    </button>
+                  ))}
                 </div>
               </div>
             </section>
@@ -546,15 +695,63 @@ export function Pocket() {
             )}
             {tab === 0 && (
               <div className={css.stack}>
-                {ready && <TodayLink growth={daily} go={() => go(3)} />}
-                {ready && clock && (
-                  <DueFollowups
-                    notes={s.notes}
-                    now={clock}
-                    open={() => go(3, { assistant: true })}
-                  />
+                {section === "来信" && (
+                  <>
+                    <Postcard
+                      box={box}
+                      loading={
+                        checking || (ready && !daily.view && !daily.error)
+                      }
+                      offline={book.offline}
+                      login={() => go(4)}
+                      ask={askLetter}
+                      growth={daily}
+                      details={(trail) =>
+                        go(
+                          3,
+                          trail || box.letter?.kind === "story"
+                            ? { trail: true }
+                            : box.letter?.kind === "followup"
+                              ? { assistant: true }
+                              : box.letter?.kind === "note"
+                                ? { id: box.letter.id }
+                                : {},
+                        )
+                      }
+                    />
+                    {ready && clock && box.letter?.kind === "daily" && (
+                      <DueFollowups
+                        notes={s.notes}
+                        now={clock}
+                        open={() => go(3, { assistant: true })}
+                      />
+                    )}
+                    {ready && (
+                      <div className={css.shortcuts}>
+                        <button onClick={() => go(2)}>
+                          <PenLine size={17} />
+                          <span>{draft.body ? "接着写" : "随手记一句"}</span>
+                          <ChevronRight size={15} />
+                        </button>
+                        {box.answer && box.letter?.kind !== "daily" ? (
+                          <button onClick={() => switchTo("夜航")}>
+                            <Moon size={17} />
+                            <span>去夜航</span>
+                            <ChevronRight size={15} />
+                          </button>
+                        ) : (
+                          <button onClick={() => go(3, { trail: true })}>
+                            <Leaf size={17} />
+                            <span>判断足迹</span>
+                            <ChevronRight size={15} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
                 <div
+                  hidden={section === "来信"}
                   className={
                     reading ? css.welcome : `${css.welcome} ${css.illustrated}`
                   }
@@ -624,7 +821,10 @@ export function Pocket() {
                           {today.pick.desc}
                         </span>
                       </span>
-                      <Emblem img={today.pick.img} size="feature" />
+                      <Cover
+                        article={today.pick}
+                        className={css.emblem + " " + css.emblemFeature}
+                      />
                     </button>
                     <div className={css.verseBox}>
                       <p>{today.verse[0].replace("，", "，\n")}</p>
@@ -683,13 +883,16 @@ export function Pocket() {
                             再换一个情境试试。两次结果有什么差别？
                           </div>
                         )}
+                        <Jot
+                          key={today.source}
+                          {...jot("lesson:" + today.source)}
+                          lesson
+                          source={today.source}
+                          notes={s.notes}
+                          submit={book.capture}
+                          offline={book.offline}
+                        />
                         <div className={css.split}>
-                          <button
-                            className={css.link}
-                            onClick={() => record("复盘", today.source)}
-                          >
-                            写下复盘
-                          </button>
                           <button
                             className={css.link}
                             disabled={today.completed || book.busy}
@@ -733,7 +936,20 @@ export function Pocket() {
                 )}
               </div>
             )}
-            {tab === 1 && <Explore {...{ open, book }} />}
+            {tab === 1 && (
+              <Explore
+                {...{
+                  open,
+                  book,
+                  query,
+                  search,
+                  tag,
+                  choose: chooseTag,
+                  status: readingState,
+                  select: setReadingState,
+                }}
+              />
+            )}
             {tab >= 2 && checking && (
               <p className={css.muted} role="status">
                 正在连接书房…
@@ -747,42 +963,46 @@ export function Pocket() {
                 book={book}
                 draft={draft}
                 set={set}
-                finish={(note) => {
+                finish={() => {
                   filterBy("全部");
-                  go(
-                    3,
-                    note.followUpId?.startsWith("agent:")
-                      ? { assistant: true }
-                      : note.followUpId
-                        ? {}
-                        : ["问题", "观点", "节奏"].includes(note.kind)
-                          ? { id: note.id }
-                          : { archive: true },
-                  );
+                  setNoteState("全部");
+                  findNotes("");
                 }}
               />
             )}
             {ready && tab === 3 && clock && focus && (
               <GrowthCoach
-                {...{ book, clock, open, record, focus, daily }}
+                {...{ book, clock, open, record, focus, daily, journal }}
+                returnToLetter={() => {
+                  switchTo("来信");
+                  go(0);
+                }}
                 view={growth}
                 change={(v) => go(3, v)}
               >
                 <div className={css.stack}>
-                  <div className={css.chips}>
-                    {["全部", ...kinds].map((k) => (
-                      <button
-                        key={k}
-                        aria-pressed={k === filter}
-                        onClick={() => {
-                          filterBy(k);
-                          setDepth(12);
-                        }}
-                      >
-                        {k}
-                      </button>
-                    ))}
-                  </div>
+                  <Find
+                    label="搜索思考"
+                    value={archiveQuery}
+                    count={visible.length}
+                    edit={(q) => {
+                      findNotes(q);
+                      setDepth(12);
+                    }}
+                  />
+                  <Filters
+                    status={noteState}
+                    select={(choice) => {
+                      setNoteState(choice);
+                      setDepth(12);
+                    }}
+                    categories={kinds}
+                    category={filter}
+                    choose={(choice) => {
+                      filterBy(choice);
+                      setDepth(12);
+                    }}
+                  />
                   {visible.length > 0 ? (
                     <div className={css.notesCard}>
                       {visible.slice(0, depth).map((n) => (
@@ -799,7 +1019,32 @@ export function Pocket() {
                       ))}
                     </div>
                   ) : (
-                    <p className={css.muted}>还没有这类记录。</p>
+                    <div className={css.card}>
+                      <p className={css.muted}>
+                        {s.notes.length
+                          ? "没有找到匹配的思考。"
+                          : "最近有什么问题值得亲自验证？"}
+                      </p>
+                      {s.notes.length ? (
+                        <button
+                          className={css.link}
+                          onClick={() => {
+                            filterBy("全部");
+                            setNoteState("全部");
+                            findNotes("");
+                          }}
+                        >
+                          查看全部思考
+                        </button>
+                      ) : (
+                        <button
+                          className={css.link}
+                          onClick={() => record("问题")}
+                        >
+                          记下第一个问题
+                        </button>
+                      )}
+                    </div>
                   )}
                   {visible.length > depth && (
                     <button
@@ -816,7 +1061,12 @@ export function Pocket() {
           </div>
         </div>
       )}
-      <div role="navigation" aria-label="随身书房" className={css.dock}>
+      <div
+        hidden={typing}
+        role="navigation"
+        aria-label="随身书房"
+        className={css.dock}
+      >
         {tabs.map(([p, label, Icon], i) => (
           <button
             key={p}

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   ArrowUpRight,
   BookOpen,
@@ -11,6 +10,8 @@ import {
 import type { GrowthDay } from "../lib/growth-prompt";
 import type { Evidence } from "../lib/knowledge";
 import type { Note } from "../lib/state";
+import { LetterEditor, PreviousDraft } from "./letter";
+import { Review, type Journal } from "./review";
 import type { Growth } from "./use-growth";
 import { GrowthRecaps } from "./growth-recaps";
 import { GrowthGoal } from "./growth-goal";
@@ -21,11 +22,9 @@ type Props = {
   notes: Note[];
   modelVersion: string;
   online: boolean;
-  detailed: boolean;
+  journal: Journal;
   setup: () => void;
-  showGrowth: () => void;
   open: (source: Pick<Evidence, "id" | "title">) => void;
-  feedback: (note: Note) => Promise<boolean>;
 };
 function Basis({ entry, open }: { entry: GrowthDay; open: Props["open"] }) {
   return (
@@ -64,108 +63,37 @@ function RelatedStudy({
     </button>
   );
 }
-function Feedback({
+function PastFeedback({
   entry,
-  feedback,
+  journal,
   notes,
-  past = false,
-}: Pick<Props, "feedback" | "notes"> & { entry: GrowthDay; past?: boolean }) {
-  const [mode, setMode] = useState<"review" | "correct">();
-  const [text, write] = useState("");
-  const [busy, wait] = useState(false);
-  const replies = notes.filter((n) => n.followUpId === entry.id);
-  const review = mode === "review";
-  async function submit() {
-    if (!text.trim() || busy) return;
-    wait(true);
-    try {
-      const time = Date.now();
-      if (
-        await feedback({
-          id: crypto.randomUUID(),
-          body: text.trim(),
-          kind: review ? "复盘" : "随想",
-          source: (review ? "每日行动" : "判断纠正") + " · " + entry.day,
-          followUpId: entry.id,
-          time,
-          createdAt: time,
-          public: false,
-        })
-      ) {
-        write("");
-        setMode(undefined);
-      }
-    } finally {
-      wait(false);
-    }
-  }
+}: Pick<Props, "journal" | "notes"> & { entry: GrowthDay }) {
   return (
     <>
-      {replies.slice(0, past ? undefined : 2).map((n) => (
-        <div key={n.id} className={styles.reply}>
-          <Check size={15} />
-          <span>
-            {n.kind === "复盘" ? "我的复盘" : "我的纠正"} · {n.body}
-          </span>
-        </div>
-      ))}
-      {mode ? (
-        <div className={styles.form}>
-          <label>
-            {review ? "实践结果" : "纠正知行的判断"}
-            <textarea
-              aria-label={review ? "实践结果" : "纠正知行的判断"}
-              autoFocus
-              rows={3}
-              maxLength={4000}
-              disabled={busy}
-              value={text}
-              onChange={(e) => write(e.target.value)}
-              placeholder={
-                review
-                  ? "对照上面的验证标准，实际发生了什么？"
-                  : "知行误解了哪一点？什么细节能让它更了解你？"
-              }
-            />
-          </label>
-          <div className={styles.actions}>
-            <button
-              className="primary"
-              disabled={busy || !text.trim()}
-              onClick={submit}
-            >
-              {review ? "保存复盘" : "保存纠正"}
-            </button>
-            <button
-              className="link"
-              disabled={busy}
-              onClick={() => {
-                if (!text.trim() || confirm("放弃未保存的文字？")) {
-                  write("");
-                  setMode(undefined);
-                }
-              }}
-            >
-              取消
-            </button>
-            <small>私密保存到「思考」</small>
+      {notes
+        .filter((n) => n.followUpId === entry.id)
+        .map((n) => (
+          <div key={n.id} className={styles.reply}>
+            <Check size={15} />
+            <span>
+              {n.kind === "复盘" ? "我的复盘" : "我的纠正"} · {n.body}
+            </span>
           </div>
-        </div>
-      ) : (
-        <div className={styles.actions}>
-          <button className="primary" onClick={() => setMode("review")}>
-            <PenLine size={15} />
-            {past
-              ? "补写结果"
-              : replies.some((n) => n.kind === "复盘")
-                ? "补充结果"
-                : "写下结果"}
-          </button>
-          <button className="plain" onClick={() => setMode("correct")}>
-            纠正判断
-          </button>
-        </div>
-      )}
+        ))}
+      <div className={styles.actions}>
+        <Review
+          journal={journal}
+          id={entry.id}
+          className="primary"
+          label="补写结果"
+          source={"每日行动 · " + entry.day}
+          question={entry.verify}
+          correction={{
+            prompt: entry.understanding,
+            source: "判断纠正 · " + entry.day,
+          }}
+        />
+      </div>
     </>
   );
 }
@@ -174,12 +102,11 @@ export function GrowthPanel({
   notes,
   modelVersion,
   online,
-  detailed,
+  journal,
   setup,
-  showGrowth,
   open,
-  feedback,
 }: Props) {
+  const { box } = journal;
   const { view, pending } = growth;
   const entry = view?.today;
   const active = !!view?.enabled && online;
@@ -192,17 +119,8 @@ export function GrowthPanel({
             <Sprout />
             今日行动
           </h2>
-          <button
-            className="link"
-            onClick={active && !detailed ? showGrowth : setup}
-          >
-            {active
-              ? detailed
-                ? "管理目标"
-                : "成长记录"
-              : online
-                ? "设置目标"
-                : "接入模型"}
+          <button className="link" onClick={setup}>
+            {active ? "管理目标" : online ? "设置目标" : "接入模型"}
             <ArrowUpRight size={15} />
           </button>
         </div>
@@ -242,7 +160,40 @@ export function GrowthPanel({
               <p className={styles.reason}>{entry.reason}</p>
               <Basis entry={entry} open={open} />
             </div>
-            <Feedback key={entry.id} {...{ entry, notes, feedback }} />
+            {notes
+              .filter((n) => n.followUpId === entry.id)
+              .slice(0, 2)
+              .map((n) => (
+                <div key={n.id} className={styles.reply}>
+                  <Check size={15} />
+                  <span>
+                    {n.kind === "复盘" ? "我的复盘" : "我的纠正"} · {n.body}
+                  </span>
+                </div>
+              ))}
+            {box.orphan ? (
+              <PreviousDraft box={box} />
+            ) : box.draft && box.letter?.id === entry.id ? (
+              <LetterEditor box={box} />
+            ) : (
+              <div className={styles.actions}>
+                <button
+                  className="primary"
+                  disabled={box.busy || box.letter?.id !== entry.id}
+                  onClick={() => box.write()}
+                >
+                  <PenLine size={15} />
+                  {box.answer ? "补充结果" : "写下结果"}
+                </button>
+                <button
+                  className="plain"
+                  disabled={box.busy || box.letter?.id !== entry.id}
+                  onClick={() => box.write({ body: "", correct: true })}
+                >
+                  纠正判断
+                </button>
+              </div>
+            )}
             <RelatedStudy entry={entry} open={open} />
           </>
         )}
@@ -278,8 +229,8 @@ export function GrowthPanel({
           </div>
         )}
       </section>
-      {detailed && active && view && <GrowthRecaps view={view} />}
-      {detailed && view && (view.history.length > 0 || growth.before) && (
+      {active && view && <GrowthRecaps view={view} />}
+      {view && (view.history.length > 0 || growth.before) && (
         <section className={"box " + styles.history}>
           <h2>
             <History />
@@ -296,7 +247,7 @@ export function GrowthPanel({
               <p>验证标准 · {item.verify}</p>
               <Basis entry={item} open={open} />
               {active && view.goal === item.goal ? (
-                <Feedback entry={item} past {...{ notes, feedback }} />
+                <PastFeedback entry={item} {...{ notes, journal }} />
               ) : (
                 notes
                   .filter((n) => n.followUpId === item.id)
