@@ -16,11 +16,9 @@
   --border: rgba(23, 28, 26, 0.08);
   --border-strong: rgba(23, 28, 26, 0.13);
   --shadow-sm:
-    0 1px 2px rgba(18, 26, 22, 0.03),
-    0 4px 12px -4px rgba(18, 26, 22, 0.04);
+    0 1px 2px rgba(18, 26, 22, 0.03), 0 4px 12px -4px rgba(18, 26, 22, 0.04);
   --shadow-md:
-    0 2px 4px rgba(18, 26, 22, 0.03),
-    0 12px 32px -10px rgba(18, 26, 22, 0.08);
+    0 2px 4px rgba(18, 26, 22, 0.03), 0 12px 32px -10px rgba(18, 26, 22, 0.08);
   --shadow-dock:
     0 1px 0 rgba(255, 255, 255, 0.7) inset,
     0 10px 30px -6px rgba(18, 26, 22, 0.14),
@@ -255,7 +253,51 @@
   gap: 16px;
 }
 
-/* Editorial Masthead (Today Hero) */
+/* Keep the two activities on separate surfaces. */
+.todayLine,
+.modes {
+  display: flex;
+  align-items: center;
+}
+.todayLine {
+  justify-content: space-between;
+  margin: 10px 0 4px;
+}
+.todayLine .date {
+  margin: 0;
+}
+.modes {
+  gap: 14px;
+}
+.modes button {
+  min-height: 44px;
+  min-width: 44px;
+  position: relative;
+  font-size: 14px;
+  color: #626d68;
+}
+.modes button[aria-pressed="true"] {
+  color: var(--pine);
+  font-weight: 650;
+}
+.modes button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 25%;
+  width: 50%;
+  height: 2px;
+  background: var(--pine);
+}
+@media (max-height: 735px) {
+  .todayLine {
+    margin: 0;
+  }
+  .phone .hero {
+    padding-bottom: 8px;
+  }
+}
+
 .hero {
   padding: calc(14px + env(safe-area-inset-top)) var(--gutter) 22px;
 }

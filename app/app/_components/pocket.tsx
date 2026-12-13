@@ -309,6 +309,7 @@ export function Pocket() {
   const [story, read] = useState<Article | null>(null);
   const [growth, setGrowth] = useState<GrowthView>({});
   const [filter, filterBy] = useState("全部");
+  const [reading, setReading] = useState(false);
   const [rotation, rotate] = useState(0);
   const [guestPace, choose] = useState<number | null>(null);
   const [depth, setDepth] = useState(12);
@@ -467,7 +468,23 @@ export function Pocket() {
                   {ready ? "我的书房" : "登录书房"} <ChevronRight size={14} />
                 </button>
               </div>
-              <JournalDate clock={clock} />
+              <div className={css.todayLine}>
+                <JournalDate clock={clock} />
+                <div className={css.modes} role="group" aria-label="今日内容">
+                  <button
+                    aria-pressed={!reading}
+                    onClick={() => setReading(false)}
+                  >
+                    夜航
+                  </button>
+                  <button
+                    aria-pressed={reading}
+                    onClick={() => setReading(true)}
+                  >
+                    阅读
+                  </button>
+                </div>
+              </div>
               <h1>
                 {greeting}
                 {ready ? "，" + s.name : ""}
@@ -500,189 +517,163 @@ export function Pocket() {
             )}
             {tab === 0 && (
               <div className={css.stack}>
-                <Voyage key={today.day} day={today.day} open={open} />
-                <div className={css.paces}>
-                  {paces.map((p, i) => {
-                    const Icon = icons[i];
-                    return (
-                      <button
-                        key={p}
-                        disabled={book.busy}
-                        aria-pressed={pace === i}
-                        onClick={() => {
-                          rotate(0);
-                          if (ready)
-                            void mutate({
-                              action: "pace",
-                              day: today.day,
-                              pace: i,
-                            });
-                          else choose(i);
-                        }}
-                      >
-                        <Icon size={15} />
-                        {p}
-                      </button>
-                    );
-                  })}
+                <div hidden={reading}>
+                  <Voyage key={today.day} day={today.day} open={open} />
                 </div>
-                <div className={css.sectionHead}>
-                  <h2>今日短读</h2>
-                  <button
-                    className={css.link}
-                    onClick={() => rotate(rotation + 1)}
-                  >
-                    <RefreshCw size={13} />
-                    换一篇
-                  </button>
-                </div>
-                <button className={css.feature} onClick={() => open(pick)}>
-                  <span className={css.featureBody}>
-                    <span className={css.featureMeta}>
-                      <span className={css.tagBadge}>{pick.tag}</span>
-                      <span>
-                        {Math.max(
-                          1,
-                          Math.ceil(pick.body.join("").length / 240),
-                        )}{" "}
-                        min
-                      </span>
-                    </span>
-                    <strong>{pick.title}</strong>
-                    <span className={css.featureDesc}>{pick.desc}</span>
-                  </span>
-                  <Emblem img={pick.img} size="feature" />
-                </button>
-                <div className={css.verseBox}>
-                  <p>{verse[0].replace("，", "，\n")}</p>
-                  <small>— {verse[1]}</small>
-                </div>
-                {ready && pace === 2 && focus.active && (
-                  <button className={css.prompt} onClick={() => go(3)}>
-                    <span className={css.promptIcon} aria-hidden="true">
-                      <Leaf size={18} />
-                    </span>
-                    <span>
-                      <span className={css.promptTitle}>成长教练</span>
-                      <small>
-                        {focus.active.note.hypothesis
-                          ? focus.active.review
-                          : focus.active.title}
-                      </small>
-                    </span>
-                    <ChevronRight size={16} className={css.storyArrow} />
-                  </button>
-                )}
-                {ready && pace > 0 && (
-                  <details className={css.card}>
-                    <summary>
-                      今日研习 ·{" "}
-                      {today.completed ? "已完成" : today.minutes + " 分钟"}
-                    </summary>
-                    <div className={css.split}>
-                      <small>学习方向</small>
-                      <select
-                        aria-label="学习方向"
-                        disabled={book.busy}
-                        value={today.course}
-                        onChange={(e) =>
-                          mutate({
-                            action: "course",
-                            day: today.day,
-                            course: Number(e.target.value),
-                          })
-                        }
-                      >
-                        {courses.map(([name], i) => (
-                          <option key={name} value={i}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
+                {reading && (
+                  <>
+                    <div className={css.paces}>
+                      {paces.map((p, i) => {
+                        const Icon = icons[i];
+                        return (
+                          <button
+                            key={p}
+                            disabled={book.busy}
+                            aria-pressed={pace === i}
+                            onClick={() => {
+                              rotate(0);
+                              if (ready)
+                                void mutate({
+                                  action: "pace",
+                                  day: today.day,
+                                  pace: i,
+                                });
+                              else choose(i);
+                            }}
+                          >
+                            <Icon size={15} />
+                            {p}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <h2>{today.title}</h2>
-                    <p>{courses[today.course][2 + today.lesson * 2]}</p>
-                    {pace === 2 && (
-                      <div className={css.quote}>
-                        再换一个情境试试。两次结果有什么差别？
-                      </div>
+                    <div className={css.sectionHead}>
+                      <h2>今日短读</h2>
+                      <button
+                        className={css.link}
+                        onClick={() => rotate(rotation + 1)}
+                      >
+                        <RefreshCw size={13} />
+                        换一篇
+                      </button>
+                    </div>
+                    <button className={css.feature} onClick={() => open(pick)}>
+                      <span className={css.featureBody}>
+                        <span className={css.featureMeta}>
+                          <span className={css.tagBadge}>{pick.tag}</span>
+                          <span>
+                            {Math.max(
+                              1,
+                              Math.ceil(pick.body.join("").length / 240),
+                            )}{" "}
+                            min
+                          </span>
+                        </span>
+                        <strong>{pick.title}</strong>
+                        <span className={css.featureDesc}>{pick.desc}</span>
+                      </span>
+                      <Emblem img={pick.img} size="feature" />
+                    </button>
+                    <div className={css.verseBox}>
+                      <p>{verse[0].replace("，", "，\n")}</p>
+                      <small>— {verse[1]}</small>
+                    </div>
+                    {ready && pace === 2 && focus.active && (
+                      <button className={css.prompt} onClick={() => go(3)}>
+                        <span className={css.promptIcon} aria-hidden="true">
+                          <Leaf size={18} />
+                        </span>
+                        <span>
+                          <span className={css.promptTitle}>成长教练</span>
+                          <small>
+                            {focus.active.note.hypothesis
+                              ? focus.active.review
+                              : focus.active.title}
+                          </small>
+                        </span>
+                        <ChevronRight size={16} className={css.storyArrow} />
+                      </button>
+                    )}
+                    {ready && pace > 0 && (
+                      <details className={css.card}>
+                        <summary>
+                          今日研习 ·{" "}
+                          {today.completed ? "已完成" : today.minutes + " 分钟"}
+                        </summary>
+                        <div className={css.split}>
+                          <small>学习方向</small>
+                          <select
+                            aria-label="学习方向"
+                            disabled={book.busy}
+                            value={today.course}
+                            onChange={(e) =>
+                              mutate({
+                                action: "course",
+                                day: today.day,
+                                course: Number(e.target.value),
+                              })
+                            }
+                          >
+                            {courses.map(([name], i) => (
+                              <option key={name} value={i}>
+                                {name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <h2>{today.title}</h2>
+                        <p>{courses[today.course][2 + today.lesson * 2]}</p>
+                        {pace === 2 && (
+                          <div className={css.quote}>
+                            再换一个情境试试。两次结果有什么差别？
+                          </div>
+                        )}
+                        <div className={css.split}>
+                          <button
+                            className={css.link}
+                            onClick={() => record("复盘", today.source)}
+                          >
+                            写下复盘
+                          </button>
+                          <button
+                            className={css.link}
+                            disabled={today.completed || book.busy}
+                            onClick={() =>
+                              mutate(
+                                {
+                                  action: "done",
+                                  day: today.day,
+                                  course: today.course,
+                                  lesson: today.lesson,
+                                },
+                                "练习已完成",
+                              )
+                            }
+                          >
+                            <Check size={16} />
+                            {today.completed ? "已完成" : "完成练习"}
+                          </button>
+                        </div>
+                      </details>
                     )}
                     <div className={css.split}>
-                      <button
-                        className={css.link}
-                        onClick={() => record("复盘", today.source)}
-                      >
-                        写下复盘
-                      </button>
-                      <button
-                        className={css.link}
-                        disabled={today.completed || book.busy}
-                        onClick={() =>
-                          mutate(
-                            {
-                              action: "done",
-                              day: today.day,
-                              course: today.course,
-                              lesson: today.lesson,
-                            },
-                            "练习已完成",
-                          )
-                        }
-                      >
-                        <Check size={16} />
-                        {today.completed ? "已完成" : "完成练习"}
-                      </button>
-                    </div>
-                  </details>
-                )}
-                {ready && s.notes.length > 0 ? (
-                  <div className={css.stack}>
-                    <div className={css.sectionHead}>
-                      <h2>最近思考</h2>
-                      <button
-                        className={css.link}
-                        onClick={() => go(3, { archive: true })}
-                      >
-                        查看全部 <ChevronRight size={14} />
-                      </button>
-                    </div>
-                    <div className={css.notesCard}>
-                      {s.notes.slice(0, 2).map((n) => (
-                        <Entry key={n.id} note={n} />
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <button className={css.prompt} onClick={() => go(2)}>
-                    <span className={css.promptIcon} aria-hidden="true">
-                      <Feather size={18} />
-                    </span>
-                    <span>
-                      <span className={css.promptTitle}>
-                        {ready ? "记下此刻的想法" : "进入你的私人书房"}
-                      </span>
-                      <small>
-                        {ready
-                          ? "留给以后的自己"
-                          : "随手记、收藏和复盘，手机电脑同步"}
-                      </small>
-                    </span>
-                    <ChevronRight size={16} className={css.storyArrow} />
-                  </button>
-                )}
-                {(!ready || pace === 0) && (
-                  <>
-                    <div className={css.sectionHead}>
-                      <h2>再读一篇</h2>
                       <button className={css.link} onClick={() => go(1)}>
-                        全部 <ChevronRight size={14} />
+                        更多短读 <ChevronRight size={14} />
                       </button>
+                      {ready && s.notes.length > 0 ? (
+                        <button
+                          className={css.link}
+                          onClick={() => go(3, { archive: true })}
+                        >
+                          最近思考 <ChevronRight size={14} />
+                        </button>
+                      ) : (
+                        <button className={css.link} onClick={() => go(2)}>
+                          {ready ? "随手记" : "登录书房"}{" "}
+                          <ChevronRight size={14} />
+                        </button>
+                      )}
                     </div>
-                    <Stories
-                      book={book}
-                      open={open}
-                      list={articles.filter((a) => a !== pick).slice(0, 3)}
-                    />
                   </>
                 )}
               </div>

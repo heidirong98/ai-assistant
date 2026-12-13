@@ -107,14 +107,14 @@ function River({ step }: { step: number }) {
     <svg className={ui.river} viewBox="0 0 360 172" aria-hidden="true">
       <defs>
         <linearGradient id="dusk" x2="0" y2="1">
-          <stop stopColor="#102338" />
-          <stop offset=".57" stopColor="#597f87" />
-          <stop offset=".72" stopColor="#efb57e" />
-          <stop offset="1" stopColor="#173948" />
+          <stop stopColor="#e8efeb" />
+          <stop offset=".57" stopColor="#f7e9d6" />
+          <stop offset=".72" stopColor="#f8dbb0" />
+          <stop offset="1" stopColor="#f7f6f2" />
         </linearGradient>
         <linearGradient id="lake" x2="0" y2="1">
-          <stop stopColor="#436b76" />
-          <stop offset="1" stopColor="#102d3a" />
+          <stop stopColor="#b9d2c7" />
+          <stop offset="1" stopColor="#f7f6f2" />
         </linearGradient>
         <radialGradient id="glow">
           <stop stopColor="#ffdc93" stopOpacity=".8" />
@@ -134,17 +134,17 @@ function River({ step }: { step: number }) {
         />
       ))}
       <circle cx="278" cy="53" r="45" fill="url(#glow)" opacity=".55" />
-      <circle cx="278" cy="53" r="15" fill="#fff1c5" />
+      <circle cx="278" cy="53" r="15" fill="#ea9763" />
       <path
-        fill="#527079"
+        fill="#c2d3ca"
         d="M0 101 72 56 95 72 108 68 150 95 188 77 204 82 232 66 290 98 360 65V128H0Z"
       />
       <path
-        fill="#30535e"
+        fill="#8eaea4"
         d="M0 51Q48 75 68 74T142 101L186 110 238 93 271 100 327 68 360 74V123H0Z"
       />
       <path
-        fill="#183b47"
+        fill="#527b73"
         d="M0 70Q40 79 51 95T152 116L246 111Q319 98 360 63V122H0Z"
       />
       <path fill="url(#lake)" d="M0 117H360V172H0Z" />
@@ -177,7 +177,7 @@ function River({ step }: { step: number }) {
             "h" +
             (8 + (i % 9))
           }
-          stroke="#ffda97"
+          stroke="#fff5d7"
         />
       ))}
       {[95, 176, 253].map((x, i) => (
@@ -191,7 +191,7 @@ function River({ step }: { step: number }) {
               rx="2"
               width="8"
               height="11"
-              fill="#ffc566"
+              fill="#f69937"
               stroke="#fff3b2"
             />
           </g>
@@ -206,7 +206,7 @@ function River({ step }: { step: number }) {
         <g className={ui.bob}>
           <path
             d="M-20 -3Q0 1 20 -4L12 3H-12Z M-10 -2Q-7 -19 5 -10L9 -1Z"
-            fill="#101f2b"
+            fill="#243c37"
           />
           <circle r="12" cx="8" cy="-6" fill="url(#glow)" />
           <circle r="2" cx="8" cy="-6" fill="#ffeaa4" />
@@ -221,7 +221,7 @@ function River({ step }: { step: number }) {
               cx={16 + i * 25}
               cy={128 - ((i * 23) % 95)}
               r={(i % 3) + 1}
-              fill="#ffda82"
+              fill="#d7792c"
             />
           ))}
         </g>
@@ -265,7 +265,7 @@ export function Voyage({
       <div className={ui.sky}>
         <River step={progress.length} />
         <div className={ui.caption}>
-          夜 航 <span>·　{finished ? "灯火满江" : scene.name}</span>
+          <span>{finished ? "灯火满江" : scene.name}</span>
         </div>
         <span className={ui.count}>{progress.length} / 3 盏</span>
       </div>

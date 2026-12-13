@@ -1,9 +1,6 @@
 .voyage {
-  background: #102d3a;
-  color: #fff6e1;
-  border-radius: 22px;
-  overflow: hidden;
-  box-shadow: 0 10px 25px -14px #17344577;
+  color: var(--ink-1);
+  margin-inline: calc(0px - var(--gutter));
 }
 .sky {
   position: relative;
@@ -11,10 +8,11 @@
 .river {
   display: block;
   width: 100%;
+  mask-image: linear-gradient(transparent, black 28%, black 83%, transparent);
 }
 .caption,
 .count {
-  color: #ffedbd;
+  color: #3b584f;
   position: absolute;
   top: 15px;
   left: 20px;
@@ -32,46 +30,46 @@
   top: 18px;
 }
 .text {
-  padding: 8px 20px 17px;
+  padding: 14px var(--gutter) 0;
   animation: appear 0.45s ease-out;
 }
 .voyage .text h2 {
   font: 550 19px/1.6 var(--serif);
-  color: #fff4dc;
+  color: #163b34;
   letter-spacing: 0.025em;
   margin-bottom: 14px;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .voyage .text p {
   font-size: 15px;
-  color: #d6e4e3;
+  color: #44554e;
   line-height: 1.8;
   animation: appear 0.6s ease-out;
 }
 .text button {
   min-height: 46px;
-  color: #ffdfa3;
+  color: #195448;
   font-size: 14px;
 }
 .text button:hover:not(:disabled) {
-  color: white;
-  background: #ffffff15;
+  color: var(--pine);
+  background: #e7eee8;
 }
 .text .choice {
   width: 100%;
   display: flex;
   justify-content: space-between;
   padding: 9px 14px;
-  color: #f2f5ed;
-  background: #ffffff0b;
-  border: 1px solid #b3d5d440;
+  color: #193e35;
+  background: #fffefa;
+  border: 1px solid #d8e0d8;
   border-radius: 12px;
   margin-top: 8px;
   font-size: 15px;
   text-align: left;
 }
 .choice svg {
-  color: #efd097;
+  color: #457469;
 }
 .row {
   display: flex;
@@ -79,7 +77,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   margin-top: 12px;
-  border-top: 1px solid #ffffff20;
+  border-top: 1px solid #d9ded7;
   padding-top: 5px;
 }
 .star {
@@ -92,7 +90,7 @@
   animation: bob 3s ease-in-out infinite alternate;
 }
 .dim {
-  opacity: 0.29;
+  opacity: 0.44;
 }
 .lit {
   animation: light 1.6s both;
@@ -119,7 +117,7 @@
 @keyframes light {
   0%,
   32% {
-    opacity: 0.29;
+    opacity: 0.44;
   }
   65% {
     transform: scale(1.65);
@@ -155,7 +153,7 @@
 }
 @media (max-width: 360px) {
   .text {
-    padding: 8px 14px 12px;
+    padding: 6px var(--gutter) 0;
   }
   .voyage .text h2 {
     font-size: 17px;
@@ -168,13 +166,13 @@
 .poem {
   margin-top: 16px;
   padding-top: 13px;
-  border-top: 1px solid #ffffff22;
-  color: #ffe3aa;
+  border-top: 1px solid #d9ded7;
+  color: #275247;
   font: 17px/1.9 var(--serif);
   animation: appear 1s ease-out;
 }
 .poem small {
-  color: #a2c6c4;
+  color: #786244;
   display: block;
   margin-bottom: 6px;
   font-size: 12px;
@@ -183,5 +181,26 @@
   .voyage * {
     animation: none;
     transition: none;
+  }
+}
+
+@media (max-height: 740px) {
+  .river {
+    max-height: 155px;
+  }
+  .text {
+    padding-top: 6px;
+  }
+  .voyage .text h2 {
+    margin-bottom: 8px;
+  }
+  .row {
+    margin-top: 5px;
+  }
+  .poem {
+    margin-top: 5px;
+    padding-top: 6px;
+    font-size: 15px;
+    line-height: 1.6;
   }
 }
