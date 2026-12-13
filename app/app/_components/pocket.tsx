@@ -36,6 +36,7 @@ import { useBook, type Book } from "./use-book";
 import { GrowthCoach, type GrowthView } from "./coach";
 import { Emblem } from "./emblem";
 import { JournalDate } from "./journal-date";
+import { Voyage } from "./voyage";
 import { Voice } from "./voice";
 import { Login, Profile } from "./profile";
 import css from "../mobile.module.css";
@@ -471,10 +472,6 @@ export function Pocket() {
                 {greeting}
                 {ready ? "，" + s.name : ""}
               </h1>
-              <div className={css.verseBox}>
-                <p>{verse[0].replace("，", "，\n")}</p>
-                <small>— {verse[1]}</small>
-              </div>
             </section>
           ) : tab === 3 && ready ? null : (
             <div className={css.head}>
@@ -503,6 +500,7 @@ export function Pocket() {
             )}
             {tab === 0 && (
               <div className={css.stack}>
+                <Voyage key={today.day} day={today.day} open={open} />
                 <div className={css.paces}>
                   {paces.map((p, i) => {
                     const Icon = icons[i];
@@ -555,6 +553,10 @@ export function Pocket() {
                   </span>
                   <Emblem img={pick.img} size="feature" />
                 </button>
+                <div className={css.verseBox}>
+                  <p>{verse[0].replace("，", "，\n")}</p>
+                  <small>— {verse[1]}</small>
+                </div>
                 {ready && pace === 2 && focus.active && (
                   <button className={css.prompt} onClick={() => go(3)}>
                     <span className={css.promptIcon} aria-hidden="true">

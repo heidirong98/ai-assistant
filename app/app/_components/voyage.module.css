@@ -1,0 +1,187 @@
+.voyage {
+  background: #102d3a;
+  color: #fff6e1;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 10px 25px -14px #17344577;
+}
+.sky {
+  position: relative;
+}
+.river {
+  display: block;
+  width: 100%;
+}
+.caption,
+.count {
+  color: #ffedbd;
+  position: absolute;
+  top: 15px;
+  left: 20px;
+  font: 600 17px var(--serif);
+  letter-spacing: 0.07em;
+}
+.caption span {
+  font-size: 13px;
+  font-weight: 400;
+}
+.count {
+  left: auto;
+  right: 18px;
+  font: 12px var(--digits);
+  top: 18px;
+}
+.text {
+  padding: 8px 20px 17px;
+  animation: appear 0.45s ease-out;
+}
+.voyage .text h2 {
+  font: 550 19px/1.6 var(--serif);
+  color: #fff4dc;
+  letter-spacing: 0.025em;
+  margin-bottom: 14px;
+  text-wrap: pretty;
+}
+.voyage .text p {
+  font-size: 15px;
+  color: #d6e4e3;
+  line-height: 1.8;
+  animation: appear 0.6s ease-out;
+}
+.text button {
+  min-height: 46px;
+  color: #ffdfa3;
+  font-size: 14px;
+}
+.text button:hover:not(:disabled) {
+  color: white;
+  background: #ffffff15;
+}
+.text .choice {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 14px;
+  color: #f2f5ed;
+  background: #ffffff0b;
+  border: 1px solid #b3d5d440;
+  border-radius: 12px;
+  margin-top: 8px;
+  font-size: 15px;
+  text-align: left;
+}
+.choice svg {
+  color: #efd097;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  border-top: 1px solid #ffffff20;
+  padding-top: 5px;
+}
+.star {
+  animation: twinkle 3.5s alternate infinite ease-in-out;
+}
+.boat {
+  transition: transform 1.35s cubic-bezier(0.35, 0, 0.23, 1);
+}
+.bob {
+  animation: bob 3s ease-in-out infinite alternate;
+}
+.dim {
+  opacity: 0.29;
+}
+.lit {
+  animation: light 1.6s both;
+}
+.rise {
+  animation: rise 4s both;
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.18;
+  }
+  to {
+    opacity: 0.96;
+  }
+}
+@keyframes bob {
+  from {
+    transform: translateY(-1px) rotate(-3deg);
+  }
+  to {
+    transform: translateY(1px) rotate(3deg);
+  }
+}
+@keyframes light {
+  0%,
+  32% {
+    opacity: 0.29;
+  }
+  65% {
+    transform: scale(1.65);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-80px);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (max-width: 360px) {
+  .text {
+    padding: 8px 14px 12px;
+  }
+  .voyage .text h2 {
+    font-size: 17px;
+  }
+  .row button {
+    font-size: 13px;
+    gap: 4px;
+  }
+}
+.poem {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid #ffffff22;
+  color: #ffe3aa;
+  font: 17px/1.9 var(--serif);
+  animation: appear 1s ease-out;
+}
+.poem small {
+  color: #a2c6c4;
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voyage * {
+    animation: none;
+    transition: none;
+  }
+}
