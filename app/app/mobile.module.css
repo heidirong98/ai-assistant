@@ -299,10 +299,10 @@
 }
 
 .hero {
-  padding: calc(14px + env(safe-area-inset-top)) var(--gutter) 22px;
+  padding: calc(14px + env(safe-area-inset-top)) var(--gutter) 10px;
 }
 
-.brand {
+.phone .brand {
   display: inline-flex;
   align-items: center;
   gap: 9px;

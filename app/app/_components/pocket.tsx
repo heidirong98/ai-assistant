@@ -385,17 +385,6 @@ export function Pocket() {
       (Math.floor(Date.parse(today.day) / 86400000) + rotation) %
         selected.length
     ];
-  const time = clock.getHours();
-  const greeting =
-    time < 6
-      ? "夜深了"
-      : time < 11
-        ? "早上好"
-        : time < 14
-          ? "中午好"
-          : time < 18
-            ? "下午好"
-            : "晚上好";
   const starred = story && s.stars.includes(story.title);
   const visible = s.notes.filter((n) => filter === "全部" || n.kind === filter);
   const storyNotes = story
@@ -458,12 +447,12 @@ export function Pocket() {
           {tab === 0 ? (
             <section className={css.hero}>
               <div className={css.split}>
-                <div className={css.brand}>
+                <h1 className={css.brand}>
                   <span className={css.brandMark} aria-hidden="true">
                     <Mountain size={14} strokeWidth={2.1} />
                   </span>
                   知行
-                </div>
+                </h1>
                 <button className={css.heroPill} onClick={() => go(4)}>
                   {ready ? "我的书房" : "登录书房"} <ChevronRight size={14} />
                 </button>
@@ -485,10 +474,6 @@ export function Pocket() {
                   </button>
                 </div>
               </div>
-              <h1>
-                {greeting}
-                {ready ? "，" + s.name : ""}
-              </h1>
             </section>
           ) : tab === 3 && ready ? null : (
             <div className={css.head}>
