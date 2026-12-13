@@ -13,7 +13,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#f8f7f2",
+  themeColor: "#f7f6f2",
 };
 export default function Layout({ children }: { children: ReactNode }) {
   return <div className={styles.phone}>{children}</div>;

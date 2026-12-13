@@ -84,8 +84,18 @@ export function Voice({
         onClick={toggle}
         disabled={disabled}
       >
-        {listening ? <Square size={16} /> : <Mic size={18} />}
-        {listening ? "正在听 · 停止" : "语音快记"}
+        {listening ? (
+          <>
+            <span className={css.voiceDot} aria-hidden="true" />
+            <Square size={14} />
+            正在听 · 停止
+          </>
+        ) : (
+          <>
+            <Mic size={16} />
+            语音快记
+          </>
+        )}
       </button>
       <small aria-live="polite">
         {help || "听写由系统或浏览器提供，可能联网。知行只保存确认后的文字。"}

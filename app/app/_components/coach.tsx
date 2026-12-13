@@ -382,7 +382,7 @@ function Practice({
           查看其他思考 <ArrowRight size={16} />
         </button>
       </div>
-      <div hidden={!more}>
+      <div hidden={!more} className={ui.morePanel}>
         <div className={ui.tools}>
           <CoachPicker
             variant="lens"
@@ -583,14 +583,12 @@ export function GrowthCoach(props: CoachProps) {
   return (
     <div className={ui.journal}>
       <div className={css.split}>
-        <h1>
-          成长<span className={css.seal}>知行</span>
-        </h1>
+        <h1>成长</h1>
         <button
           className={css.link}
           onClick={() => change({ ...view, importing: true })}
         >
-          <Import size={17} />
+          <Import size={15} />
           导入日总结
         </button>
       </div>

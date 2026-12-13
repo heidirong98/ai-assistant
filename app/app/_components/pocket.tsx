@@ -34,6 +34,7 @@ import { kinds, type Capture } from "../../../lib/pocket";
 import type { Note } from "../../../lib/state";
 import { useBook, type Book } from "./use-book";
 import { GrowthCoach, type GrowthView } from "./coach";
+import { Emblem } from "./emblem";
 import { JournalDate } from "./journal-date";
 import { Voice } from "./voice";
 import { Login, Profile } from "./profile";
@@ -61,19 +62,6 @@ const blank = {
   question: "",
   followUpId: undefined as string | undefined,
 };
-function Thumb({ img }: { img: number }) {
-  return (
-    <span
-      aria-hidden
-      className={img === 3 ? css.thumb + " " + css.bamboo : css.thumb}
-      style={
-        img === 3
-          ? undefined
-          : { backgroundPosition: [0, 50, 100][img] + "% 50%" }
-      }
-    />
-  );
-}
 function Stories({
   list,
   open,
@@ -87,21 +75,27 @@ function Stories({
     <section className={css.stories}>
       {list.map((a, i) => (
         <button key={a.title + i} className={css.story} onClick={() => open(a)}>
-          <Thumb img={a.img} />
-          <span>
-            <small>
-              {a.tag}　·　
-              {book.state.read.includes(a.title)
-                ? "已读"
-                : Math.max(1, Math.ceil(a.body.join("").length / 240)) +
-                  " 分钟"}
-            </small>
+          <Emblem img={a.img} />
+          <span className={css.storyBody}>
+            <span className={css.storyMeta}>
+              <span className={css.tagBadge}>{a.tag}</span>
+              <span>
+                {book.state.read.includes(a.title)
+                  ? "已读"
+                  : Math.max(1, Math.ceil(a.body.join("").length / 240)) +
+                    " min"}
+              </span>
+            </span>
             <strong>{a.title}</strong>
           </span>
           {book.state.stars.includes(a.title) ? (
-            <Bookmark size={16} fill="currentColor" />
+            <Bookmark
+              size={16}
+              fill="currentColor"
+              className={css.storyArrowActive}
+            />
           ) : (
-            <ChevronRight size={16} />
+            <ChevronRight size={16} className={css.storyArrow} />
           )}
         </button>
       ))}
@@ -215,7 +209,7 @@ function CapturePage({
       )}
       <section className={css.paper}>
         {draft.source !== blank.source && (
-          <div className={css.split}>
+          <div className={css.paperSource}>
             <small>来自 · {draft.source}</small>
             <button
               aria-label="取消关联"
@@ -223,7 +217,7 @@ function CapturePage({
                 set({ ...draft, source: blank.source, followUpId: undefined })
               }
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           </div>
         )}
@@ -245,9 +239,9 @@ function CapturePage({
                   : "此刻，想记下什么？"
           }
         />
-        <div className={css.split}>
+        <div className={css.paperMeta}>
           <small>
-            <LockKeyhole size={13} /> 仅自己可见
+            <LockKeyhole size={12} /> 仅自己可见
           </small>
           <small>{draft.body.length} 字</small>
         </div>
@@ -402,18 +396,21 @@ export function Pocket() {
             : "晚上好";
   const starred = story && s.stars.includes(story.title);
   const visible = s.notes.filter((n) => filter === "全部" || n.kind === filter);
+  const storyNotes = story
+    ? s.notes.filter((n) => n.source === story.title)
+    : [];
   return (
     <>
       {story ? (
-        <div className={css.content}>
-          <div className={css.split}>
-            <button className={css.link} onClick={() => read(null)}>
-              <ArrowLeft size={18} />
+        <div key={story.title} className={css.view}>
+          <div className={css.readerBar}>
+            <button className={css.readerBtn} onClick={() => read(null)}>
+              <ArrowLeft size={16} />
               返回
             </button>
             {ready && (
               <button
-                className={css.link}
+                className={css.readerBtn}
                 disabled={book.busy}
                 aria-pressed={!!starred}
                 onClick={() =>
@@ -423,78 +420,85 @@ export function Pocket() {
                   )
                 }
               >
-                <Bookmark fill={starred ? "currentColor" : "none"} size={18} />
+                <Bookmark fill={starred ? "currentColor" : "none"} size={15} />
                 {starred ? "已收藏" : "收藏"}
               </button>
             )}
           </div>
           <div className={css.reader}>
-            <small>{story.tag}</small>
+            <span className={css.tagBadge}>{story.tag}</span>
             <h1>{story.title}</h1>
             {story.body.map((p, i) => (
               <p key={i}>{p}</p>
             ))}
-            <div className={css.quote}>{story.ask}</div>
+            <div className={css.quote}>
+              <span className={css.quoteLabel}>思考提示</span>
+              {story.ask}
+            </div>
             <button
               className={css.primary}
               onClick={() => record("问题", story.title)}
             >
-              <PenLine size={17} />
+              <PenLine size={16} />
               写下思考
             </button>
-            {s.notes
-              .filter((n) => n.source === story.title)
-              .map((n) => (
-                <Entry note={n} key={n.id} />
-              ))}
+            {storyNotes.length > 0 && (
+              <div className={`${css.notesCard} ${css.readerNotes}`}>
+                {storyNotes.map((n) => (
+                  <Entry note={n} key={n.id} />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       ) : (
-        <>
+        <div key={tab} className={css.view}>
           {tab === 0 ? (
             <section className={css.hero}>
               <div className={css.split}>
                 <div className={css.brand}>
-                  <Mountain size={23} />
+                  <span className={css.brandMark} aria-hidden="true">
+                    <Mountain size={14} strokeWidth={2.1} />
+                  </span>
                   知行
                 </div>
-                <button className={css.link} onClick={() => go(4)}>
-                  {ready ? "我的书房" : "登录书房"} <ChevronRight size={16} />
+                <button className={css.heroPill} onClick={() => go(4)}>
+                  {ready ? "我的书房" : "登录书房"} <ChevronRight size={14} />
                 </button>
               </div>
               <JournalDate clock={clock} />
               <h1>
                 {greeting}
                 {ready ? "，" + s.name : ""}
-                <span className={css.seal}>日新</span>
               </h1>
-              <p>{verse[0].replace("，", "，\n")}</p>
-              <small>— {verse[1]}</small>
+              <div className={css.verseBox}>
+                <p>{verse[0].replace("，", "，\n")}</p>
+                <small>— {verse[1]}</small>
+              </div>
             </section>
           ) : tab === 3 && ready ? null : (
             <div className={css.head}>
-              <h1>
-                {["今日", "探索", "随手记", "成长", "我的"][tab]}
-                <span className={css.seal}>知行</span>
-              </h1>
+              <h1>{["今日", "探索", "随手记", "成长", "我的"][tab]}</h1>
               <button
                 aria-label="刷新书房"
-                className={css.link}
+                className={css.headAction}
                 onClick={book.refresh}
               >
-                <RefreshCw size={18} />
+                <RefreshCw size={16} />
               </button>
             </div>
           )}
           <div className={css.content}>
             {book.offline && (
               <button className={css.warning} onClick={book.refresh}>
-                连接中断 · 点此重试
+                <span>连接中断 · 点此重试</span>
+                <RefreshCw size={14} />
               </button>
             )}
             {!!book.queue.length && tab !== 2 && ready && (
               <button className={css.warning} onClick={() => go(2)}>
-                {book.queue.length} 条快记待同步 <ChevronRight size={15} />
+                <span>{book.queue.length} 条快记待同步</span>
+                <ChevronRight size={15} />
               </button>
             )}
             {tab === 0 && (
@@ -518,49 +522,53 @@ export function Pocket() {
                           else choose(i);
                         }}
                       >
-                        <Icon size={16} />
+                        <Icon size={15} />
                         {p}
                       </button>
                     );
                   })}
                 </div>
-                <div className={css.split}>
+                <div className={css.sectionHead}>
                   <h2>今日短读</h2>
                   <button
                     className={css.link}
                     onClick={() => rotate(rotation + 1)}
                   >
-                    <RefreshCw size={14} />
+                    <RefreshCw size={13} />
                     换一篇
                   </button>
                 </div>
                 <button className={css.feature} onClick={() => open(pick)}>
-                  <Thumb img={pick.img} />
-                  <span>
-                    <small>
-                      {pick.tag}　·　
-                      {Math.max(
-                        1,
-                        Math.ceil(pick.body.join("").length / 240),
-                      )}{" "}
-                      分钟
-                    </small>
+                  <span className={css.featureBody}>
+                    <span className={css.featureMeta}>
+                      <span className={css.tagBadge}>{pick.tag}</span>
+                      <span>
+                        {Math.max(
+                          1,
+                          Math.ceil(pick.body.join("").length / 240),
+                        )}{" "}
+                        min
+                      </span>
+                    </span>
                     <strong>{pick.title}</strong>
-                    <span>{pick.desc}</span>
+                    <span className={css.featureDesc}>{pick.desc}</span>
                   </span>
+                  <Emblem img={pick.img} size="feature" />
                 </button>
                 {ready && pace === 2 && focus.active && (
                   <button className={css.prompt} onClick={() => go(3)}>
-                    <Leaf size={21} />
+                    <span className={css.promptIcon} aria-hidden="true">
+                      <Leaf size={18} />
+                    </span>
                     <span>
-                      成长教练
+                      <span className={css.promptTitle}>成长教练</span>
                       <small>
                         {focus.active.note.hypothesis
                           ? focus.active.review
                           : focus.active.title}
                       </small>
                     </span>
-                    <ChevronRight size={17} />
+                    <ChevronRight size={16} className={css.storyArrow} />
                   </button>
                 )}
                 {ready && pace > 0 && (
@@ -626,40 +634,46 @@ export function Pocket() {
                   </details>
                 )}
                 {ready && s.notes.length > 0 ? (
-                  <div>
-                    <div className={css.split}>
+                  <div className={css.stack}>
+                    <div className={css.sectionHead}>
                       <h2>最近思考</h2>
                       <button
                         className={css.link}
                         onClick={() => go(3, { archive: true })}
                       >
-                        查看全部 <ChevronRight size={15} />
+                        查看全部 <ChevronRight size={14} />
                       </button>
                     </div>
-                    {s.notes.slice(0, 2).map((n) => (
-                      <Entry key={n.id} note={n} />
-                    ))}
+                    <div className={css.notesCard}>
+                      {s.notes.slice(0, 2).map((n) => (
+                        <Entry key={n.id} note={n} />
+                      ))}
+                    </div>
                   </div>
                 ) : (
                   <button className={css.prompt} onClick={() => go(2)}>
-                    <Feather size={22} />
+                    <span className={css.promptIcon} aria-hidden="true">
+                      <Feather size={18} />
+                    </span>
                     <span>
-                      {ready ? "记下此刻的想法" : "进入你的私人书房"}
+                      <span className={css.promptTitle}>
+                        {ready ? "记下此刻的想法" : "进入你的私人书房"}
+                      </span>
                       <small>
                         {ready
                           ? "留给以后的自己"
                           : "随手记、收藏和复盘，手机电脑同步"}
                       </small>
                     </span>
-                    <ChevronRight size={17} />
+                    <ChevronRight size={16} className={css.storyArrow} />
                   </button>
                 )}
                 {(!ready || pace === 0) && (
                   <>
-                    <div className={css.split}>
+                    <div className={css.sectionHead}>
                       <h2>再读一篇</h2>
                       <button className={css.link} onClick={() => go(1)}>
-                        全部 <ChevronRight size={15} />
+                        全部 <ChevronRight size={14} />
                       </button>
                     </div>
                     <Stories
@@ -712,23 +726,24 @@ export function Pocket() {
                       </button>
                     ))}
                   </div>
-                  <div>
-                    {visible.slice(0, depth).map((n) => (
-                      <Entry
-                        key={n.id}
-                        note={n}
-                        onThink={
-                          focus.openIds.has(n.id)
-                            ? () =>
-                                go(3, { ...growth, id: n.id, archive: false })
-                            : undefined
-                        }
-                      />
-                    ))}
-                    {!visible.length && (
-                      <p className={css.muted}>还没有这类记录。</p>
-                    )}
-                  </div>
+                  {visible.length > 0 ? (
+                    <div className={css.notesCard}>
+                      {visible.slice(0, depth).map((n) => (
+                        <Entry
+                          key={n.id}
+                          note={n}
+                          onThink={
+                            focus.openIds.has(n.id)
+                              ? () =>
+                                  go(3, { ...growth, id: n.id, archive: false })
+                              : undefined
+                          }
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className={css.muted}>还没有这类记录。</p>
+                  )}
                   {visible.length > depth && (
                     <button
                       className={css.link}
@@ -742,7 +757,7 @@ export function Pocket() {
             )}
             {tab === 4 && <Profile book={book} />}
           </div>
-        </>
+        </div>
       )}
       <div role="navigation" aria-label="随身书房" className={css.dock}>
         {tabs.map(([p, label, Icon], i) => (
@@ -752,7 +767,7 @@ export function Pocket() {
             onClick={() => go(i)}
           >
             <span>
-              <Icon size={21} />
+              <Icon size={19} />
             </span>
             {label}
           </button>

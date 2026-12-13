@@ -214,10 +214,20 @@ export function Profile({ book }: { book: Book }) {
         <section className={css.identity}>
           <small>私人书房</small>
           <h2>{state.name}</h2>
-          <p>
-            {state.notes.length} 条思考　{state.read.length} 篇阅读　
-            {state.done.length} 次练习
-          </p>
+          <div className={css.stats}>
+            <div className={css.stat}>
+              <strong>{state.notes.length}</strong>
+              <span>条思考</span>
+            </div>
+            <div className={css.stat}>
+              <strong>{state.read.length}</strong>
+              <span>篇阅读</span>
+            </div>
+            <div className={css.stat}>
+              <strong>{state.done.length}</strong>
+              <span>次练习</span>
+            </div>
+          </div>
         </section>
       ) : (
         <Login book={book} />
