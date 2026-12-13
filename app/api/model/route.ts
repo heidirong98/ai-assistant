@@ -1,4 +1,5 @@
 import { privateApi } from "../../../lib/server";
+import { store as workspace } from "../../../lib/store";
 import { createHmac, randomBytes } from "node:crypto";
 import {
   modelStore,
@@ -55,7 +56,9 @@ export async function POST(r: Request) {
       if (data.verification !== verification(data.version, contact))
         throw new ModelError("请重新测试当前配置，连接成功后再保存。");
     }
-    return json(store.update(data));
+    const next = store.update(data);
+    workspace().growth.disconnect();
+    return json(next);
   } catch (e) {
     return modelFailure(e);
   }

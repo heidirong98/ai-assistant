@@ -1299,6 +1299,9 @@ dialog {
   border-radius: 4px;
 }
 .lens-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
   margin-bottom: 10px;
 }
 .lens-chip {
@@ -1452,6 +1455,7 @@ dialog {
   margin-right: 5px;
 }
 .settings-textarea {
+  display: block;
   max-width: 560px;
   margin: 12px 0;
   line-height: 1.75;

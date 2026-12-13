@@ -57,7 +57,15 @@ export type PublicProfile = {
   entries: PublicEntry[];
 };
 
-export type Message = { question: string; answer: string; by: string };
+export type Message = {
+  question: string;
+  answer: string;
+  by: string;
+  sources?: { id: string; title: string; kind: string; ref: number }[];
+};
+
+export const exchangeText = (m: Message) =>
+  JSON.stringify([m.question, m.answer]);
 
 export type State = {
   rev: number;
@@ -195,7 +203,24 @@ export function valid(v: unknown): v is State {
     ) &&
     Array.isArray(s.chat) &&
     s.chat.every(
-      (m) => m && str(m.question, 2000) && str(m.answer, 12000) && str(m.by),
+      (m) =>
+        m &&
+        str(m.question, 2000) &&
+        str(m.answer, 12000) &&
+        str(m.by) &&
+        (m.sources === undefined ||
+          (Array.isArray(m.sources) &&
+            m.sources.length <= 16 &&
+            m.sources.every(
+              (r) =>
+                r &&
+                str(r.id, 140) &&
+                str(r.title) &&
+                str(r.kind, 12) &&
+                Number.isInteger(r.ref) &&
+                r.ref >= 1 &&
+                r.ref <= 16,
+            ))),
     )
   );
 }

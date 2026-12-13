@@ -22,9 +22,21 @@ const provider = createServer(async (req, res) => {
     return;
   }
   res.writeHead(200, { "Content-Type": "application/json" });
+  const messages = JSON.parse(body).messages;
+  let content = "模拟模型回答";
+  if (messages[0].content.includes("长期成长教练")) {
+    const input = JSON.parse(messages[1].content);
+    content = JSON.stringify({
+      understanding: input.feedback ? "我已根据你的反馈修正" : "私密的暂时判断",
+      reason: "从阅读和实际结果看到的差异",
+      action: input.current ? "不可替换原行动" : "找一笔对照订单",
+      verify: "核实是否属于自然流量",
+      evidence: [1, 2],
+    });
+  } else if (messages[0].content.includes("书房材料")) content += " [1]";
   res.end(
     JSON.stringify({
-      choices: [{ message: { role: "assistant", content: "模拟模型回答" } }],
+      choices: [{ message: { role: "assistant", content } }],
     }),
   );
 });
@@ -144,6 +156,8 @@ try {
     ["state", "PUT"],
     ["model", "GET"],
     ["model", "POST"],
+    ["growth", "GET"],
+    ["growth", "POST"],
     ["chat", "POST"],
     ["mobile", "GET"],
     ["mobile", "POST"],
@@ -563,6 +577,108 @@ try {
     calls.length,
     4,
     "imports and plans must never trigger model calls",
+  );
+  const api = (path, data, status = 200) =>
+    request(
+      path,
+      data ? post(data, finalSession) : { headers: finalSession },
+      status,
+    );
+  const probeAgain = await api("model", test);
+  const model = await api("model", {
+    ...save,
+    verification: probeAgain.verification,
+  });
+  const growth = () => api("growth");
+  const waitForGrowth = async () => {
+    for (let i = 0; i < 150; i++) {
+      const view = await growth();
+      if (view.status === "ready") return view;
+      assert.notEqual(view.status, "error", view.error);
+      await delay(200);
+    }
+    assert.fail("等待成长任务超时");
+  };
+  const initialGrowth = await growth();
+  assert.equal(initialGrowth.enabled, false);
+  const enable = {
+    action: "enable",
+    goal: "私密目标：提高对照意识",
+    modelVersion: model.version,
+    consent: true,
+    rev: initialGrowth.rev,
+  };
+  const ask = {
+    q: "如何核对酒店订单",
+    pace: 1,
+    topic: "",
+    material: "",
+    modelVersion: model.version,
+  };
+  await api("growth", { ...enable, consent: false }, 400);
+  await api("growth", { ...enable, modelVersion: "wrong" }, 409);
+  await request(
+    "growth",
+    post(enable, { ...finalSession, Origin: "https://invalid.example" }),
+    403,
+  );
+  await request("growth", { headers: mac }, 401);
+  await api("chat", { ...ask, growthRev: 0 }, 409);
+  assert.equal(calls.length, 5);
+  await api("growth", enable);
+  const current = await waitForGrowth();
+  assert.equal(current.today.action, "找一笔对照订单");
+  assert.equal(current.today.evidence.length, 2);
+  assert.equal((await api("growth?today=1")).today.id, current.today.id);
+  const past = await api("growth?before=" + current.today.day);
+  assert.deepEqual(past.history, []);
+  assert.equal(past.today.id, current.today.id);
+  await api("growth?before=invalid", undefined, 400);
+  assert.equal(calls.length, 6);
+  const context = calls.at(-1).body;
+  assert.match(context, /私密目标/);
+  assert.match(context, /内院私密藏书/);
+  assert.match(context, /随身书房私密测试/);
+  assert.ok(!context.includes(key));
+  assert.equal((await api("state")).state.rev, shared.rev);
+  assert.doesNotMatch(
+    JSON.stringify(await api("mobile")),
+    /私密目标|私密的暂时判断|mock-model/,
+  );
+  await api("chat", ask);
+  assert.doesNotMatch(calls.at(-1).body, /私密目标|仅存本机的笔记/);
+  const enriched = await api("chat", { ...ask, growthRev: current.rev });
+  assert.match(calls.at(-1).body, /私密目标/);
+  assert.match(calls.at(-1).body, /私密的暂时判断/);
+  assert.equal(enriched.sources.length, 1);
+  const review = {
+    ...note,
+    id: "b".repeat(32),
+    kind: "复盘",
+    body: "实践后发现是自然预订",
+    followUpId: current.today.id,
+    source: "每日行动",
+  };
+  await phone({ action: "capture", note: review });
+  const revised = await waitForGrowth();
+  assert.equal(revised.today.understanding, "我已根据你的反馈修正");
+  assert.equal(revised.today.action, current.today.action);
+  assert.match(calls.at(-1).body, /实践后发现是自然预订/);
+  await phone({ action: "capture", note: review });
+  assert.equal((await growth()).status, "ready");
+  assert.doesNotMatch(
+    await (await fetch(publicUrl)).text(),
+    /私密目标|私密的暂时判断|实践后发现|对照订单/,
+  );
+  await api("growth", { action: "pause", rev: current.rev });
+  await api("chat", { ...ask, growthRev: current.rev }, 409);
+  assert.equal((await growth()).enabled, false);
+  const pausedDaily = await api("growth?today=1");
+  assert.equal(pausedDaily.today, undefined);
+  assert.equal(pausedDaily.goal, "");
+  assert.equal(calls.length, 9);
+  console.log(
+    "PASS: opt-in knowledge recall, automatic daily action and private cross-device revision",
   );
   console.log(
     "PASS: private multi-source import, deduplication, stale hypothesis, explicit coach preview",

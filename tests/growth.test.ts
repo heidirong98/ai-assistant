@@ -1,0 +1,486 @@
+import test, { type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openStore } from "../lib/store";
+import { modelStore, type complete } from "../lib/model";
+import { publicProfile } from "../lib/state";
+
+const goal = "在定价项目里分清自然订单和真实增量";
+const plan = {
+  understanding: "现有材料只说明你在比较转化，增量仍待验证",
+  reason: "产品假设需要和定价练习中的基线对照",
+  action: "从两组相近订单中标出自然预订",
+  verify: "明天能否指出一笔不会带来额外收入的订单",
+  evidence: [1, 2],
+};
+function setup(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "zhixing-growth-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let time = Date.parse("2026-12-13T15:55:00Z");
+  const file = join(dir, "growth.db");
+  const connect = () => {
+    const db = openStore(file, () => time);
+    t.after(() => db.close());
+    return db;
+  };
+  const db = connect();
+  const models = modelStore(join(dir, "model.json"), {});
+  const active = models.update({
+    action: "save",
+    version: "none",
+    model: "demo",
+    baseUrl: "https://example.com/v1",
+    key: "private-test-credential",
+  });
+  const consent = {
+    action: "enable",
+    rev: 0,
+    modelVersion: active.version,
+    consent: true,
+    goal,
+  };
+  const input = {
+    ...db.read(),
+    name: "不会发送的名字",
+    notes: [
+      {
+        id: "initial",
+        kind: "问题",
+        source: "工作",
+        time,
+        body: "折扣提高了转化吗？",
+        hypothesis: "订单数会增加",
+      },
+    ],
+  };
+  assert.ok(db.write(input));
+  const calls: string[] = [];
+  const generate: typeof complete = async (_, messages) => {
+    calls.push(messages.map((m) => m.content).join("\n"));
+    return JSON.stringify(plan);
+  };
+  const feedback = (id: string, body: string, kind = "复盘") => {
+    assert.equal(
+      db.inbox.append({
+        id: "entry-" + time++,
+        kind,
+        source: "每日行动",
+        followUpId: id,
+        body,
+        time,
+      }),
+      "created",
+    );
+  };
+  return {
+    db,
+    connect,
+    models,
+    consent,
+    generate,
+    calls,
+    feedback,
+    advance: (ms: number) => (time += ms),
+  };
+}
+
+test("默认不调用模型；仅接受绑定目标和模型的单独授权，不能通过工作区或旧页面开启", async (t) => {
+  const { db, models, consent, calls, generate } = setup(t);
+  assert.ok(db.growth);
+  const g = db.growth;
+  assert.equal(g.view(models).enabled, false);
+  for (const edit of [
+    { consent: false },
+    { modelVersion: "stale" },
+    { goal: " " },
+    { rev: 1 },
+    { goal: "x".repeat(501) },
+  ]) {
+    assert.throws(() => g.configure({ ...consent, ...edit }, models));
+  }
+  await g.run(models, generate);
+  assert.equal(calls.length, 0);
+  g.configure(consent, models);
+  assert.equal(g.view(models).status, "pending");
+  assert.throws(() => g.configure(consent, models));
+  assert.doesNotMatch(JSON.stringify(db.read()), /在定价项目里|private-test/);
+  assert.doesNotMatch(
+    JSON.stringify(publicProfile(db.read())),
+    /在定价项目里|private-test/,
+  );
+});
+test("并发检查与重启只生成一个行动；复盘修正判断、保留判据，跨北京时间零点使用上次经验", async (t) => {
+  const { db, models, consent, generate, calls, connect, advance, feedback } =
+    setup(t);
+  assert.ok(db.growth);
+  db.growth.configure(consent, models);
+  const peer = connect().growth;
+  await Promise.all([
+    db.growth.run(models, generate),
+    peer.run(models, generate),
+  ]);
+  await connect().growth.run(models, generate);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /真实增量/);
+  assert.match(calls[0], /订单数会增加/);
+  assert.doesNotMatch(calls[0], /不会发送的名字|private-test-credential/);
+  const before = peer.view(models).today!;
+  assert.equal(before.day, "2026-12-13");
+  assert.equal(before.action, plan.action);
+  assert.equal(before.evidence.length, 2);
+  assert.equal(db.read().rev, 1);
+  feedback(before.id, "对照组也有八笔自然预订");
+  assert.equal(peer.view(models).status, "pending");
+  await peer.run(models, async (c, m) => {
+    await generate(c, m);
+    return (
+      "```json\n" +
+      JSON.stringify({
+        ...plan,
+        action: "不应追加的行动",
+        verify: "不应修改的判据",
+        understanding: "学会主动找基线了",
+      }) +
+      "\n```"
+    );
+  });
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /对照组也有八笔/);
+  assert.ok(calls[1].includes(plan.understanding));
+  const updated = peer.view(models).today!;
+  assert.equal(updated.id, before.id);
+  assert.equal(updated.action, before.action);
+  assert.equal(updated.verify, before.verify);
+  assert.equal(updated.previous, plan.understanding);
+  assert.equal(updated.understanding, "学会主动找基线了");
+  assert.equal(updated.applied, "复盘");
+  assert.match(updated.evidence[0].excerpt, /对照组也有八笔/);
+  const s = db.read();
+  assert.ok(db.write(s)); // move inbox into the snapshot, no new evidence
+  await peer.run(models, generate);
+  assert.equal(calls.length, 2);
+  advance(6 * 60 * 1000);
+  await peer.run(models, generate);
+  assert.equal(calls.length, 3);
+  assert.match(calls[2], /学会主动找基线了/);
+  assert.match(calls[2], /对照组也有八笔/);
+  const after = peer.view(models);
+  assert.equal(after.today?.day, "2026-12-14");
+  assert.equal(after.history.length, 1);
+  assert.equal(after.today?.applied, undefined);
+  assert.equal(after.today?.previous, "学会主动找基线了");
+  assert.notEqual(after.today?.id, before.id);
+});
+test("伪造来源、无依据的回答和非 JSON 不写入判断，不循环扣费，可主动重试", async (t) => {
+  const { db, models, consent, generate } = setup(t);
+  assert.ok(db.growth);
+  const g = db.growth;
+  g.configure(consent, models);
+  let errors = 0;
+  for (const bad of [
+    "secret-response",
+    JSON.stringify({ ...plan, evidence: [1, 500] }),
+    JSON.stringify({ ...plan, evidence: [2, 2] }),
+    JSON.stringify({ ...plan, action: "" }),
+  ]) {
+    await g.run(models, async () => {
+      errors++;
+      return bad;
+    });
+    const view = g.view(models);
+    assert.equal(view.status, "error");
+    assert.equal(view.today, undefined);
+    assert.doesNotMatch(JSON.stringify(view), /secret-response/);
+    await g.run(models, generate);
+    assert.equal(g.view(models).status, "error");
+    g.configure({ ...consent, rev: view.rev, action: "retry" }, models);
+  }
+  assert.equal(errors, 4);
+  await g.run(models, generate);
+  assert.equal(g.view(models).status, "ready");
+});
+test("切换模型、暂停、忘记成长记录以及迟到的回答均不会恢复旧授权", async (t) => {
+  const { db, models, consent, generate, calls } = setup(t);
+  assert.ok(db.growth);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, async (c, m) => {
+    g.configure({ action: "pause", rev: g.view(models).rev }, models);
+    return generate(c, m);
+  });
+  assert.equal(g.view(models).today, undefined);
+  assert.equal(g.view(models).enabled, false);
+  g.configure({ ...consent, rev: g.view(models).rev }, models);
+  await g.run(models, generate);
+  const next = models.update({
+    action: "save",
+    version: consent.modelVersion,
+    baseUrl: "https://else.example/v1",
+    model: "other",
+    key: "another-test-key",
+  });
+  assert.equal(g.view(models).enabled, false);
+  await g.run(models, generate);
+  assert.equal(calls.length, 2);
+  assert.throws(() =>
+    g.configure({ ...consent, rev: g.view(models).rev }, models),
+  );
+  g.configure(
+    { action: "reset", rev: g.view(models).rev, modelVersion: next.version },
+    models,
+  );
+  assert.equal(g.view(models).goal, "");
+  assert.equal(g.view(models).today, undefined);
+  assert.equal(db.read().notes.length, 1);
+});
+
+test("新材料当天合并更新一次，两次反馈优先，超过额度在次日处理", async (t) => {
+  const { db, models, consent, generate, calls, feedback, advance } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const entry = g.view(models).today!;
+  for (const item of ["周末客群变了", "同期成本也变了"]) {
+    feedback("other", item);
+    await g.run(models, generate);
+  }
+  assert.equal(calls.length, 2);
+  assert.equal(g.view(models).status, "tomorrow");
+  for (const item of [
+    "这不是我定的价格",
+    "我的假设是扣除补贴后有增量",
+    "再换一个对照",
+  ]) {
+    feedback(entry.id, item, "随想");
+    await g.run(models, generate);
+  }
+  assert.equal(calls.length, 4);
+  assert.equal(g.view(models).status, "tomorrow");
+  assert.equal(g.view(models).today?.applied, "纠正");
+  advance(86400000);
+  await g.run(models, generate);
+  assert.equal(calls.length, 5);
+  assert.match(calls.at(-1)!, /再换一个对照/);
+});
+
+test("模型返回时资料又变了，丢弃旧结果，后台尝试次数有上限", async (t) => {
+  const { db, models, consent, generate, calls, feedback, advance } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  for (let i = 0; i < 6; i++) {
+    await g.run(models, async (c, m) => {
+      feedback("other", "录入中的材料" + i);
+      return generate(c, m);
+    });
+  }
+  assert.equal(g.view(models).today, undefined);
+  assert.equal(calls.length, 4);
+  assert.equal(g.view(models).status, "error");
+  advance(86400000);
+  await g.run(models, generate);
+  assert.equal(calls.length, 5);
+});
+
+test("删除原记录后，相关摘录和判断不再参与推演；其他用户记录保留", async (t) => {
+  const { db, models, consent, generate } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const old = g.view(models);
+  assert.match(JSON.stringify(old), /订单数会增加/);
+  const kept = {
+    id: "retained",
+    kind: "随想",
+    time: 10,
+    body: "独立的手记",
+    source: "",
+  };
+  assert.ok(db.write({ ...db.read(), notes: [kept] }));
+  const after = g.view(models);
+  assert.doesNotMatch(JSON.stringify(after), /订单数会增加|现有材料只说明/);
+  const recall = g.recall(models, after.rev, consent.modelVersion, "继续");
+  assert.doesNotMatch(JSON.stringify(recall), /订单数会增加|现有材料只说明/);
+  assert.deepEqual(db.read().notes, [kept]);
+});
+
+test("主动换目标后不会把旧行动挂在新目标下，未切换前旧授权不能访问新目标", async (t) => {
+  const { db, models, consent, generate } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const rev = g.view(models).rev;
+  g.configure({ ...consent, rev, goal: "用短诗记录生活" }, models);
+  assert.throws(() => g.recall(models, rev, consent.modelVersion, "chat"));
+  assert.equal(g.view(models).today, undefined);
+  await g.run(models, generate);
+  assert.equal(g.view(models).today?.goal, "用短诗记录生活");
+});
+
+test("跨天对照多次实践，延伸阅读只能指向真实藏书、选读或课程", async (t) => {
+  const { db, models, consent, advance, calls, generate } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  for (const n of [1, 2, 3]) {
+    await g.run(models, async (c, m) => {
+      await generate(c, m);
+      const { sources } = JSON.parse(m[1].content);
+      const study = sources.find((x: { kind: string }) => x.kind === "练习");
+      return JSON.stringify({
+        ...plan,
+        understanding: "第" + n + "轮观察",
+        study: { ref: study.ref, why: "回到对照组练习，检查基线。" },
+      });
+    });
+    advance(86400000);
+  }
+  assert.match(calls[2], /第1轮观察/);
+  assert.match(calls[2], /第2轮观察/);
+  const past = g.view(models).history[0];
+  assert.equal(past.study?.kind, "练习");
+  assert.ok(past.study?.id.startsWith("lesson:"));
+  await g.run(models, async () =>
+    JSON.stringify({ ...plan, study: { ref: 999, why: "错误推荐" } }),
+  );
+  assert.equal(g.view(models).today?.study, undefined);
+  assert.equal(g.view(models).today?.action, plan.action);
+});
+
+test("几周后的行动和问答仍能看到同一目标下的亲自纠正与结果，带上当时的验证方法", async (t) => {
+  const { db, models, consent, advance, generate, feedback } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const first = g.view(models).today!;
+  feedback(first.id, "我当时只有工作日的样本", "随想");
+  feedback(first.id, "后来发现两个样本的分母不同");
+  for (let i = 0; i < 18; i++) {
+    advance(86400000);
+    feedback(
+      "other",
+      "定价决策，真实增量与订单数" + i,
+      i % 2 ? "复盘" : "随想",
+    );
+    await g.run(models, generate);
+  }
+  const check = (context: {
+    practice: { day: string; ref: number; verify: string }[];
+    sources: { ref: number; excerpt: string }[];
+  }) => {
+    assert.equal(context.practice?.length, 2);
+    const quotes = context.practice.map((item) => {
+      assert.equal(item.day, first.day);
+      assert.equal(item.verify, first.verify);
+      return context.sources.find((s) => s.ref === item.ref)?.excerpt;
+    });
+    assert.match(quotes.join(" "), /我当时只有工作日的样本/);
+    assert.match(quotes.join(" "), /两个样本的分母不同/);
+    assert.doesNotMatch(JSON.stringify(context), /growth:|entry-\d+/);
+  };
+  advance(86400000);
+  let input;
+  await g.run(models, async (c, m) => {
+    input = JSON.parse(m[1].content);
+    return generate(c, m);
+  });
+  check(input!);
+  const ask = () =>
+    g.recall(
+      models,
+      g.view(models).rev,
+      consent.modelVersion,
+      "如何分清自然订单？",
+    ).context;
+  check(ask());
+  g.configure(
+    { ...consent, rev: g.view(models).rev, goal: "作一首短诗" },
+    models,
+  );
+  assert.equal(ask().practice.length, 0);
+});
+
+test("换模型并重新授权后，用新模型复核当日判断，仍只保留一项行动", async (t) => {
+  const { db, models, consent, generate } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const first = g.view(models).today!;
+  const next = models.update({
+    action: "save",
+    version: consent.modelVersion,
+    baseUrl: "https://example.com/v1",
+    model: "another",
+  });
+  g.disconnect();
+  g.configure(
+    { ...consent, rev: g.view(models).rev, modelVersion: next.version },
+    models,
+  );
+  assert.equal(g.view(models).status, "pending");
+  await g.run(models, async (c) =>
+    JSON.stringify({ ...plan, understanding: c.model, action: "多余的任务" }),
+  );
+  const day = g.view(models).today!;
+  assert.equal(day.id, first.id);
+  assert.equal(day.action, first.action);
+  assert.equal(day.understanding, "another");
+});
+
+test("手机首页只取授权中的当日行动，暂停后不再获取私密目标或依据", async (t) => {
+  const { db, models, consent, generate, advance } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  advance(86400000);
+  await g.run(models, generate);
+  const desktop = g.view(models);
+  assert.equal(desktop.history.length, 1);
+  const today = g.view(models, true);
+  assert.equal(today.today?.id, desktop.today?.id);
+  assert.equal(today.goal, goal);
+  assert.deepEqual(today.history, []);
+  g.configure({ action: "pause", rev: desktop.rev }, models);
+  const paused = g.view(models, true);
+  assert.equal(paused.today, undefined);
+  assert.equal(paused.goal, "");
+  assert.deepEqual(paused.history, []);
+  assert.equal(g.view(models).history.length, 1);
+});
+
+test("翻看较早行动并补交迟到的验证结果，优先修正当日判断，旧记录和今日行动均不改写", async (t) => {
+  const { db, models, consent, advance, generate, feedback } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  for (let i = 0; i < 10; i++) {
+    if (i) advance(86400000);
+    await g.run(models, generate);
+  }
+  const latest = g.view(models);
+  assert.equal(latest.hasMore, true);
+  assert.equal(latest.history.length, 7);
+  const boundary = latest.history.at(-1)!.day;
+  const earlier = g.view(models, false, boundary);
+  assert.equal(earlier.history.length, 2);
+  assert.equal(earlier.hasMore, false);
+  assert.ok(earlier.history.every((item) => item.day < boundary));
+  assert.deepEqual(earlier.today, latest.today);
+  const old = earlier.history.at(-1)!;
+  feedback("other", "先用完一次新材料更新");
+  await g.run(models, generate);
+  feedback(old.id, "跨周回款少了两成");
+  assert.equal(g.view(models).status, "pending");
+  await g.run(models, async (_, messages) => {
+    const data = JSON.parse(messages[1].content);
+    return JSON.stringify({
+      ...plan,
+      action: "额外行动",
+      understanding: data.sources[0].excerpt,
+    });
+  });
+  const revised = g.view(models, false, boundary);
+  assert.match(revised.today!.understanding, /跨周回款少了两成/);
+  assert.equal(revised.today!.applied, "复盘");
+  assert.equal(revised.today!.action, latest.today!.action);
+  assert.deepEqual(revised.history.at(-1), old);
+});

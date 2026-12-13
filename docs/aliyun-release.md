@@ -69,7 +69,7 @@ tar -tzf "$pkg"
 digest=$(shasum -a 256 "$pkg" | awk '{print $1}')
 ```
 
-本版用根目录 `instrumentation.ts` 启动已订阅设备的提醒。发布更早的提交时按目标版本核对文件清单。检查通过后上传到全新目录，记录输出供下一步使用。
+本版用根目录 `instrumentation.ts` 启动已订阅设备的提醒和已获授权的成长检查。发布更早的提交时按目标版本核对文件清单。检查通过后上传到全新目录，记录输出供下一步使用。
 
 ```bash
 stage=$(ssh -o StrictHostKeyChecking=yes "$ECS" "mktemp -d /opt/zhixing/release.$sha.XXXXXXXX")
@@ -112,6 +112,8 @@ sha256sum before.db
 
 下例对应首版启动配置。若线上已有模型环境文件、新挂载或资源参数，沿用已核验的服务端配置并调整命令，禁止丢弃现有配置。保留旧容器用于快速回退，同一时间只运行一个写入生产库的实例。
 
+旧镜像自带的 `ZHIXING_MODEL_MODE=env` 默认值已移除，部署时保留管理员显式指定的模式。新版默认使用挂载目录下的 `/data/.zhixing/model.json`，不打印文件内容。备份和回退要保留此目录，SQLite 快照不含模型密钥。首次接入和授权由主人在网页操作，验收时不使用真实书房测试生成。
+
 ```bash
 test "$(docker inspect -f '{{.Id}}' zhixing)" = "$OLD_ID"
 previous="zhixing-prev-${OLD_ID:0:12}"
@@ -146,6 +148,12 @@ curl -fsS --max-time 15 "$ORIGIN/api/auth" | \
 for path in state model; do
   test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$ORIGIN/api/$path")" = 401
 done
+```
+
+验收含自动成长的版本时，额外检查未登录访问 `/api/growth` 返回 401。基线和回退版本若尚无此接口，应返回 404。
+
+```bash
+curl -sS --max-time 15 -o /dev/null -w '%{http_code}\n' "$ORIGIN/api/growth"
 ```
 
 再用浏览器确认页面和静态资源正常，核验本次改动的一条关键路径。若有已授权登录会话，检查原有书房可读，避免写入测试数据。没有登录态时如实标记未验收项。出现 `locked`、`setup`、异常公开私有接口、证书错误、持续 5xx 或新功能异常时不得报成功。

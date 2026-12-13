@@ -5,6 +5,7 @@ import { initial, type State } from "./state";
 import { accountStore } from "./auth";
 import { openInbox } from "./inbox";
 import { reminderStore } from "./reminders";
+import { growthStore } from "./growth";
 export function openStore(path: string, now: () => number = Date.now) {
   if (path !== ":memory:")
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -17,18 +18,21 @@ export function openStore(path: string, now: () => number = Date.now) {
   );
   const auth = accountStore(db, now);
   const inbox = openInbox(db);
+  function read(): State {
+    return inbox.merge(
+      JSON.parse(
+        db.prepare("SELECT body FROM workspace WHERE id=1").get()!
+          .body as string,
+      ) as State,
+    );
+  }
+  const growth = growthStore(db, read, now);
   return {
     auth,
     inbox,
     reminders: reminderStore(db),
-    read(): State {
-      return inbox.merge(
-        JSON.parse(
-          db.prepare("SELECT body FROM workspace WHERE id=1").get()!
-            .body as string,
-        ) as State,
-      );
-    },
+    growth,
+    read,
     write(s: State) {
       const { inboxCursor, ...snapshot } = s;
       db.exec("BEGIN IMMEDIATE");
@@ -41,6 +45,7 @@ export function openStore(path: string, now: () => number = Date.now) {
             .run(JSON.stringify({ ...snapshot, rev: s.rev + 1 }), s.rev)
             .changes === 1;
         if (saved && inboxCursor) inbox.acknowledge(inboxCursor);
+        if (saved) growth.prune();
         db.exec("COMMIT");
         return saved;
       } catch (error) {

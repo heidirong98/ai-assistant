@@ -1,5 +1,5 @@
 // Server only. Never add the credential to State or to a client component.
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, createHmac } from "node:crypto";
 import {
   readFileSync,
   mkdirSync,
@@ -11,6 +11,7 @@ import { dirname } from "node:path";
 
 export type ModelInfo = {
   managed: boolean;
+  restricted: boolean;
   source: "none" | "file" | "env" | "invalid";
   model: string;
   baseUrl: string;
@@ -33,7 +34,7 @@ export function modelFailure(e: unknown) {
   const err =
     e instanceof ModelError
       ? e
-      : new ModelError("无法读写本机配置，请检查目录权限。", 500);
+      : new ModelError("无法读写模型配置，请检查服务端目录权限。", 500);
   return Response.json(
     { error: err.message },
     { status: err.status, headers: { "Cache-Control": "no-store" } },
@@ -106,7 +107,37 @@ export function modelStore(
   file = process.env.ZHIXING_MODEL_FILE || ".zhixing/model.json",
   env: Partial<NodeJS.ProcessEnv> = process.env,
 ) {
-  const managed = !!env.ZHIXING_ORIGIN || env.ZHIXING_MODEL_MODE === "env";
+  const managed = env.ZHIXING_MODEL_MODE === "env";
+  const restricted = !!env.ZHIXING_ORIGIN;
+  // A web form on a hosted instance must not turn the server into an arbitrary
+  // HTTP client. Match the complete normalized base, also when loading a file.
+  function webBase(value: unknown) {
+    const url = normalizeBase(value);
+    if (!restricted) return url;
+    const trusted = [
+      "https://api.deepseek.com",
+      "https://api.deepseek.com/v1",
+      "https://api.openai.com/v1",
+      "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "https://dashscope-us.aliyuncs.com/compatible-mode/v1",
+      ...(env.ZHIXING_MODEL_BASE_URLS || "")
+        .split(",")
+        .map((s) => s.trim().replace(/\/+$/, "")),
+      envConnection(env)?.baseUrl,
+    ];
+    if (
+      url.startsWith("https://") &&
+      (trusted.includes(url) ||
+        /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.maas\.aliyuncs\.com\/compatible-mode\/v1$/.test(
+          url,
+        ))
+    )
+      return url;
+    throw new ModelError(
+      "请选择支持的服务商，或将自定义 HTTPS 根地址加入服务端 ZHIXING_MODEL_BASE_URLS。",
+    );
+  }
   function requireEditable() {
     if (managed)
       throw new ModelError("模型由服务端管理，网页无法更改配置。", 403);
@@ -115,6 +146,7 @@ export function modelStore(
     const defaults = envConnection(env);
     const empty: ModelInfo = {
       managed,
+      restricted,
       source: "none",
       model: "",
       baseUrl: "",
@@ -126,7 +158,7 @@ export function modelStore(
     function environment(): Snapshot {
       if (!defaults) return { info: empty, key: "", useEnvKey: false };
       const { baseUrl, model, key } = defaults;
-      const version = createHash("sha256")
+      const version = createHmac("sha256", key)
         .update(JSON.stringify([baseUrl, model]))
         .digest("hex");
       return {
@@ -146,7 +178,7 @@ export function modelStore(
     if (managed) return environment();
     try {
       const entry = JSON.parse(readFileSync(file, "utf8"));
-      const baseUrl = normalizeBase(entry.baseUrl),
+      const baseUrl = webBase(entry.baseUrl),
         model = modelName(entry.model);
       if (
         typeof entry.enabled !== "boolean" ||
@@ -166,7 +198,11 @@ export function modelStore(
           baseUrl,
           model,
           enabled: entry.enabled && !!key,
-          version: entry.version,
+          version: createHmac("sha256", key)
+            .update(
+              JSON.stringify([entry.version, baseUrl, model, entry.enabled]),
+            )
+            .digest("hex"),
           hasKey: !!key,
         },
         key,
@@ -189,7 +225,7 @@ export function modelStore(
     return s;
   }
   function resolve(data: RequestData, s: Snapshot) {
-    const baseUrl = normalizeBase(data.baseUrl),
+    const baseUrl = webBase(data.baseUrl),
       model = modelName(data.model);
     const provided = typeof data.key === "string" && !!data.key.trim();
     if (!provided && baseUrl !== s.info.baseUrl)

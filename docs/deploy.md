@@ -29,7 +29,9 @@ docker build -t zhixing:local .
 
 ## 启动与反向代理
 
-将示例来源替换为实际的 HTTPS 地址，末尾不加斜杠。镜像以非 root 用户运行，必须指定 HTTPS 来源。生产环境不提供模型密钥时使用内置引导。
+将示例来源替换为实际的 HTTPS 地址，末尾不加斜杠。镜像以非 root 用户运行，必须指定 HTTPS 来源。未配置模型时使用内置引导。登录后可在「设置」填写模型和私密目标。网页模型配置独立保存在挂载目录的 `.zhixing/model.json`，权限为 `0600`，包含明文密钥，备份时单独保护。
+
+使用额外的兼容服务时，在启动命令里加入 `-e ZHIXING_MODEL_BASE_URLS=https://provider.example/v1`，替换为可信 HTTPS 根地址。仅在明确要求环境变量托管时使用 `-e ZHIXING_MODEL_MODE=env`。该模式会隐藏网页表单。
 
 ```sh
 docker run -d --name zhixing --restart unless-stopped \

@@ -244,6 +244,9 @@ export function Profile({ book }: { book: Book }) {
       </details>
       {ready && (
         <>
+          <a className={css.link} href="/#model">
+            模型接入与自动成长 <ArrowUpRight size={17} />
+          </a>
           <Reminders book={book} />
           <Pair book={book} />
         </>

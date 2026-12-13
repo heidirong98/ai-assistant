@@ -12,10 +12,16 @@ flowchart LR
     UI --> State["/api/state"]
     UI --> Chat["/api/chat"]
     UI --> Settings["/api/model"]
-    Settings --> Config[本机模型配置]
+    Settings --> Config[服务端模型配置]
     Settings -. 测试连接 .-> Model
     Chat --> Config
     State --> DB[(本机 SQLite)]
+    UI --> Growth["/api/growth"]
+    Growth --> DB
+    Worker[服务端每日检查] --> DB
+    Worker --> Recall[按目标和反馈选择书房摘录]
+    Chat -. 关联书房 .-> Recall
+    Recall -. 需授权 .-> Model
     Chat --> Guide[跨职能角色与本地框架]
     Chat -. 配置后使用 .-> Model[兼容 Chat Completions 的服务]
 ```
@@ -31,6 +37,9 @@ flowchart LR
 | [lib/guide.ts](../lib/guide.ts)                                        | 按问题与跨职能透镜分配角色（含跨职能参谋、经济与史学伴读、节奏拆解）    |
 | [lib/state.ts](../lib/state.ts)、[lib/store.ts](../lib/store.ts)       | 数据类型、公开前庭脱敏投影、12 小时沉淀判定、请求校验与 SQLite 版本检查 |
 | [app/model-settings.tsx](../app/model-settings.tsx)                    | 选择服务商、测试连接、保存或停用配置                                    |
+| [app/growth-settings.tsx](../app/growth-settings.tsx)、[app/growth.tsx](../app/growth.tsx) | 私密目标、授权、今日行动、来源、实践反馈和判断变化 |
+| [lib/knowledge.ts](../lib/knowledge.ts)、[lib/growth-prompt.ts](../lib/growth-prompt.ts) | 跨来源选材、控制上下文、校验生成内容与引用 |
+| [lib/growth.ts](../lib/growth.ts)、[lib/growth-worker.ts](../lib/growth-worker.ts) | 成长记录、并发控制、次数限制、后台自动更新 |
 | [app/access.tsx](../app/access.tsx)、[lib/auth.ts](../lib/auth.ts)     | 默认呈现公开前庭，按需切换内院登录、账号初始化、改密与会话管理          |
 | [lib/server.ts](../lib/server.ts)                                      | 校验请求来源、内容类型和私有接口的会话                                  |
 | [lib/model.ts](../lib/model.ts)                                        | 服务端配置读写、地址校验、密钥隔离、模型请求与错误处理                  |
@@ -51,7 +60,9 @@ flowchart LR
 | [PUT /api/state](../app/api/state/route.ts)   | 提交带 rev 的完整工作区，成功返回 204，版本加一                                                                                                                | 400 表示结构无效，409 表示版本落后，先保留草稿再刷新                                                                    |
 | [GET /api/model](../app/api/model/route.ts)   | 读取配置来源、地址、模型、启用状态、版本及密钥是否存在，不返回密钥                                                                                             | 文件无法解析时返回 invalid 并停用模型                                                                                   |
 | [POST /api/model](../app/api/model/route.ts)  | 必须提供同源 Origin、version 和 action。支持 test、save、disable、clear。测试与保存接收 baseUrl、model 和可选的 key。save 还需提供测试返回的 verification      | 400 表示配置或验证凭据无效，403 表示禁止修改，409 表示版本落后，500 表示读写失败，502 和 504 分别表示模型服务失败和超时 |
-| [POST /api/chat](../app/api/chat/route.ts)    | 接受 q、pace、topic、material、可选的 lens（`auto` 或 `triad`）和 modelVersion，返回 by 和 answer                                                              | 400 表示参数无效，409 表示模型设置已变更，502 表示模型调用失败，504 表示超时                                            |
+| [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material、可选的 lens（`auto` 或 `triad`）和 modelVersion。附带有效 growthRev 时参考授权资料。返回 by、answer 和可选的 sources | 400 表示参数无效，409 表示模型或目标设置已变更，502 表示模型调用失败，504 表示超时 |
+| [GET /api/growth](../app/api/growth/route.ts) | 登录后读取私密目标、授权状态、今日行动和最近 7 次历史记录。`before=YYYY-MM-DD` 查询该日之前的记录，`today=1` 仅取当日。读取不调用模型 | 未登录返回 401，禁止缓存 |
+| [POST /api/growth](../app/api/growth/route.ts) | 带成长设置的 rev。goal 仅保存目标，enable 需要 goal、modelVersion 和 consent=true，retry 需要原模型版本。pause 暂停，reset 清除目标和生成记录 | 参数错误返回 400，版本冲突返回 409。生成失败保留已有结果和可读错误 |
 
 来源或写入类型检查未通过会返回 403。助手的单次请求不携带整份工作区。提问后，前端将结果与历史合并，再通过状态接口保存，最多保留最近 80 次。
 
@@ -63,7 +74,17 @@ flowchart LR
 
 模型配置独立于工作区。默认路径为 `.zhixing/model.json`，可通过 `ZHIXING_MODEL_FILE` 覆盖。网页保存时以 `0600` 权限写入临时文件，再原子替换。密钥为明文，地址改变后不能沿用。默认目录已被 Git 忽略，自定义路径应放在仓库外。文件缺失时才使用 `AI_BASE_URL`、`AI_MODEL` 和 `AI_KEY`。沿用环境密钥时文件只记录引用标记。停用保留配置，清除会恢复有效的环境配置。
 
-设置 `ZHIXING_MODEL_MODE=env` 或指定 `ZHIXING_ORIGIN` 后，`modelConfig.managed` 为真。此模式只读服务端环境变量，网页不显示编辑表单，接口拒绝网页修改和自选地址测试。缺少有效的环境配置时使用本地引导，不读取旧配置文件。
+显式设置 `ZHIXING_MODEL_MODE=env` 才会锁定网页配置。仅指定 `ZHIXING_ORIGIN` 时，账号主人仍可填写模型。服务端对测试、保存、再次读取的地址都做检查，只允许支持的 DeepSeek、OpenAI、百炼 HTTPS 根地址、已配置的环境模型地址和 `ZHIXING_MODEL_BASE_URLS` 列出的额外 HTTPS 根地址。Docker 将配置保存在 `/data/.zhixing/model.json`。修改模型配置后撤销自动成长授权。使用环境密钥时，版本标识也随密钥变化。
+
+## 每日行动如何更新
+
+自动成长默认关闭。私密目标、授权模型版本和任务状态存在独立的 `growth_settings`，每天的判断、依据摘录、行动和验证标准存在 `growth_days`。两张表都在原 SQLite 文件中。旧工作区快照不能开启授权或覆盖判断。生成任务不改工作区版本，也不编辑原始笔记或发布作品。
+
+1. 开启或手动重试后，由路由的 `after` 发起检查。Node 服务每 15 秒检查一次日期、设置版本、工作区版本与收件箱序号。日期按北京时间计算。原子认领任务并设置 90 秒有效期，网络请求期间不持有数据库事务。进程重启后仍可检查过期任务。
+2. 选材覆盖内置短读、藏书、课程、学习进度、思考、验证思路、实践结果、定见、手机与 Mac 入库记录和最近 80 次推演。按中文相邻字、英文词、阅读状态、时间、来源及复盘关联选出最多 16 条摘录。优先匹配目标，兼顾近期笔记。同一目标下最多对照前 7 次日记录。另外会查找同一目标下最近一次直接纠正和一次实践结果，把当时的行动、验证标准与本人反馈对齐，供行动生成和关联问答使用。检索在服务端完成，模型依据这些片段归纳，未做模型训练。
+3. 校验结构化回复，要求 2 到 4 个不同的有效材料编号。有本人记录时须引用至少一条，有关联反馈时须引用最新反馈。服务端根据编号取回出处，不能由模型指定链接。编号有效不保证推论正确，保留人工查看和纠正入口。
+4. 同一目标当天保留原行动与判据。结果和纠正用 `followUpId` 关联行动，分别保存为私密复盘和随想。对新材料最多自动更新一次，对反馈最多两次。连同首轮，每天最多四次后台尝试。手动重试、换目标和重新启用可额外产生调用。失效的授权、日期、输入或任务不会写入结果。服务商报错或格式错误停止当天自动尝试。
+5. 私密成长接口和关联问答都要求账号会话。Mac 配对令牌仅可提交自选摘要。清除成长记忆不改用户原文，移除原始资料会同时清掉直接引用它的生成记录。工作区 JSON 导出包含手写反馈，不包含独立生成记录、授权或模型密钥。
 
 ## 持久化与迁移
 

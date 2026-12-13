@@ -28,6 +28,8 @@ import { CoachPicker } from "./coach-picker";
 import { TideHeading } from "./tide";
 import { ImportReflections } from "./import-reflections";
 import { post, type Book } from "./use-book";
+import type { Growth } from "../../use-growth";
+import { DailyAction } from "./daily-action";
 import css from "../mobile.module.css";
 import ui from "./coach.module.css";
 
@@ -447,6 +449,7 @@ export type GrowthView = {
 };
 type CoachProps = {
   book: Book;
+  daily: Growth;
   clock: Date;
   open: (a: Article) => void;
   record: RecordNote;
@@ -592,7 +595,12 @@ export function GrowthCoach(props: CoachProps) {
           导入日总结
         </button>
       </div>
-      {active ? (
+      {props.daily.view?.enabled && !view.id ? (
+        <DailyAction
+          growth={props.daily}
+          {...{ book, record, archive, open }}
+        />
+      ) : active ? (
         <Practice
           key={active.note.id}
           item={active}

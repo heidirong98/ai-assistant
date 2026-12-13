@@ -1,0 +1,111 @@
+.today,
+.action {
+  background: var(--surface);
+  border: 1px solid var(--pine-border);
+  border-radius: 18px;
+  padding: 16px 18px;
+  color: var(--ink-1);
+}
+.today {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  color: var(--pine);
+}
+.today span {
+  flex: 1;
+  min-width: 0;
+}
+.today b {
+  display: -webkit-box;
+  font-size: 15px;
+  font-weight: 550;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.action {
+  display: grid;
+  gap: 15px;
+  margin-top: 12px;
+  padding: 20px;
+}
+.action > div:first-child b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--pine);
+}
+.action .goal {
+  font-size: 13px;
+  color: var(--ink-2);
+  white-space: pre-line;
+}
+.action h2 {
+  font-size: 21px;
+  line-height: 1.6;
+}
+.check,
+.insight,
+.reply {
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.8;
+}
+.action b {
+  color: var(--pine);
+  font-size: 14px;
+  margin-right: 9px;
+}
+.insight {
+  border-top: 1px solid var(--border-strong);
+  padding-top: 13px;
+}
+.insight p {
+  margin-top: 8px;
+}
+.insight .past {
+  font-size: 13px;
+  color: var(--ink-2);
+  border-left: 2px solid var(--pine-border);
+  padding-left: 10px;
+}
+.insight summary {
+  padding: 12px 0;
+  cursor: pointer;
+  color: var(--pine);
+}
+.insight .source,
+.action .reply {
+  font-size: 13px;
+  white-space: pre-line;
+  border-radius: 10px;
+  background: var(--pine-soft);
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.buttons button {
+  flex: 1;
+  white-space: nowrap;
+}
+.study {
+  color: var(--pine);
+  font-size: 14px;
+}
+.study p {
+  color: var(--ink-2);
+  margin: 8px 0;
+}
+@media (max-width: 365px) {
+  .buttons button {
+    flex-basis: 100%;
+  }
+}

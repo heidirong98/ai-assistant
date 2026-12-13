@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { modelStore, normalizeBase, ModelError, complete } from "../lib/model";
@@ -28,6 +34,102 @@ test("规范地址，拒绝明文云地址、凭据、参数与不支持的协�
     "https://vendor.example/v1/responses",
   ]) {
     assert.throws(() => normalizeBase(value), ModelError);
+  }
+});
+test("HTTPS 书房主人可直接配置模型，容器重启后仍可用，显式 env 模式仍锁定", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "zhixing-owner-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, ".zhixing/model.json");
+  const env = { ZHIXING_ORIGIN: "https://study.example" };
+  const store = modelStore(file, env);
+  assert.equal(store.info().managed, false);
+  const draft = {
+    ...example,
+    version: "none",
+    baseUrl: "https://api.deepseek.com",
+  };
+  for (const baseUrl of [
+    draft.baseUrl,
+    "https://api.openai.com/v1",
+    "https://my-workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  ])
+    assert.equal(store.candidate({ ...draft, baseUrl }).baseUrl, baseUrl);
+  for (const baseUrl of [
+    "http://localhost:3210",
+    "https://127.0.0.1",
+    "https://api.openai.com.invalid/v1",
+    "https://api.openai.com:9000/v1",
+    "https://api.openai.com/v1/extra",
+    "https://x.cn-beijing.maas.aliyuncs.com.invalid/compatible-mode/v1",
+    example.baseUrl,
+  ])
+    assert.throws(() => store.candidate({ ...draft, baseUrl }), ModelError);
+  const saved = store.update({ ...draft, action: "save" });
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(modelStore(file, env).active(saved.version)?.key, example.key);
+  assert.equal(
+    modelStore(file, { ...env, ZHIXING_MODEL_MODE: "env" }).active(),
+    null,
+  );
+  assert.ok(!JSON.stringify(saved).includes(example.key));
+  const custom = modelStore(file, {
+    ...env,
+    ZHIXING_MODEL_BASE_URLS: example.baseUrl,
+  });
+  assert.equal(
+    custom.candidate({ ...example, version: saved.version }).baseUrl,
+    example.baseUrl,
+  );
+  assert.throws(
+    () => custom.candidate({ ...example, key: "", version: saved.version }),
+    /密钥/,
+  );
+  custom.update({ ...example, version: saved.version, action: "save" });
+  assert.equal(store.active(), null, "移除许可后不能继续调用旧地址");
+});
+test("容器部署可写入持久化目录下的独立模型配置", () => {
+  const docker = readFileSync("Dockerfile", "utf8");
+  assert.doesNotMatch(docker, /ZHIXING_MODEL_MODE=env/);
+  assert.match(docker, /ZHIXING_MODEL_FILE=\/data\/\.zhixing\/model.json/);
+});
+test("相同地址和模型下更换环境密钥，旧授权也会失效", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "zhixing-rotate-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "model.json");
+  const env = {
+    AI_KEY: example.key,
+    AI_BASE_URL: example.baseUrl,
+    AI_MODEL: example.model,
+  };
+  const original = modelStore(file, env);
+  const changed = modelStore(file, {
+    ...env,
+    AI_KEY: "rotated-test-credential",
+  });
+  assert.notEqual(changed.info().version, original.info().version);
+  const saved = original.update({
+    ...example,
+    key: "",
+    version: original.info().version,
+    action: "save",
+  });
+  assert.throws(() => changed.active(saved.version), /已变更/);
+});
+test("从服务端修改配置文件的地址、名称或密钥，也必须重新授权", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "zhixing-bind-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "model.json");
+  const store = modelStore(file, {});
+  const saved = store.update({ ...example, action: "save", version: "none" });
+  const raw = JSON.parse(readFileSync(file, "utf8"));
+  for (const change of [
+    { key: "replacement-test-secret" },
+    { baseUrl: "https://another.example/v1" },
+    { model: "new-model" },
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...raw, ...change }));
+    assert.throws(() => store.active(saved.version), /已变更/);
   }
 });
 test("密钥隔离、版本冲突、停用、恢复和删除", (t) => {

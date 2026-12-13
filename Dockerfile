@@ -12,7 +12,7 @@ RUN mkdir /prod && cp package.json pnpm-lock.yaml /prod/ && \
 
 FROM node:24-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 ZHIXING_DB=/data/zhixing.db ZHIXING_MODEL_MODE=env
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 ZHIXING_DB=/data/zhixing.db ZHIXING_MODEL_FILE=/data/.zhixing/model.json
 COPY --from=build /prod/ ./
 COPY --from=build /build/next.config.mjs ./
 COPY --from=build /build/.next ./.next

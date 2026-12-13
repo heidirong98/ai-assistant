@@ -60,9 +60,11 @@ export function ModelSettings({
   info: ModelInfo;
   changed: (v: ModelInfo) => void;
 }) {
-  const [index, select] = useState(presetFor(info.baseUrl));
-  const [baseUrl, setBase] = useState(info.baseUrl);
-  const [model, setModel] = useState(info.model);
+  const [index, select] = useState(
+    info.restricted && !info.baseUrl ? 1 : presetFor(info.baseUrl),
+  );
+  const [baseUrl, setBase] = useState(info.baseUrl || providers[index].baseUrl);
+  const [model, setModel] = useState(info.model || providers[index].model);
   const [key, setKey] = useState("");
   const [job, start] = useState<Job | null>(null);
   const [result, report] = useState<Result | null>(null);
@@ -99,7 +101,7 @@ export function ModelSettings({
       !confirm(
         info.envAvailable
           ? "清除网页保存的配置，并恢复环境变量中的模型？"
-          : "清除本机保存的模型地址、名称和密钥？",
+          : "清除服务端保存的模型地址、名称和密钥？",
       )
     )
       return;
@@ -172,7 +174,7 @@ export function ModelSettings({
       }
     } catch {
       report({
-        text: "无法连接知行服务，请确认本机网站正在运行。",
+        text: "无法连接知行服务，请检查网络后重试。",
         error: true,
       });
     } finally {
@@ -192,7 +194,7 @@ export function ModelSettings({
             : "服务端未配置可用模型，当前使用本地引导。"}
         </div>
         <p className="model-help">
-          模型由服务端统一管理。如需更换模型或更新密钥，请修改服务器环境变量。
+          此实例显式启用了只读模式（ZHIXING_MODEL_MODE=env）。如需在网页配置，请在服务端取消该设置后重启。
         </p>
       </section>
     );
@@ -218,8 +220,8 @@ export function ModelSettings({
         ) : (
           <span>
             {info.source === "invalid"
-              ? "无法读取本机配置。请清除后重新填写。"
-              : "当前使用内置练习。启用模型后，助手会把本次提问和关联文章发给所选服务。"}
+              ? "无法读取模型配置。请检查地址权限或清除后重新填写。"
+              : "先连接你的模型，再在下方设置长期目标。测试连接不会发送书房内容。"}
           </span>
         )}
         {active && (
@@ -254,7 +256,9 @@ export function ModelSettings({
           {index === 3
             ? "请从百炼控制台复制对应工作空间和地域的兼容地址。"
             : index === 0
-              ? "适用于兼容 OpenAI Chat Completions 的服务。"
+              ? info.restricted
+                ? "自定义地址需由服务端 ZHIXING_MODEL_BASE_URLS 许可。也可以直接选择预设服务商。"
+                : "适用于兼容 OpenAI Chat Completions 的服务。"
               : "已填入官方地址和示例模型，请确认账号已开通该模型。"}
         </span>
         {provider.link && (
@@ -343,7 +347,7 @@ export function ModelSettings({
         </label>
       </div>
       <p className="model-help">
-        测试会发送一条简短请求，可能产生费用。只有测试通过才会保存新配置。密钥以明文保存在本机受限文件中，不随笔记导出。
+        测试只发送一句话，可能产生费用。通过后才能保存。密钥以明文保存在服务端受限文件中，不随笔记导出。变更配置会暂停自动成长。
       </p>
       {result && (
         <div

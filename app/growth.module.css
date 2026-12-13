@@ -1,0 +1,285 @@
+.panel,
+.history,
+.settings {
+  overflow-wrap: anywhere;
+}
+.top,
+.actions,
+.themes,
+.tag,
+.goal,
+.reply,
+.judgment b,
+.warning {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.top {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.tag,
+.goal {
+  font-size: 13px;
+  color: var(--pine);
+}
+.tag,
+.judgment small {
+  background: var(--soft);
+  border-radius: 20px;
+  padding: 3px 10px;
+}
+.panel {
+  background: linear-gradient(130deg, #fcfdf9 20%, #f5f8f1 100%);
+  border-color: #d7e4d8;
+}
+.panel .intro,
+.settings .intro {
+  color: #53665b;
+  font-size: 14px;
+  line-height: 1.9;
+  margin: 11px 0 0;
+}
+.goal {
+  margin-top: 16px;
+  gap: 6px;
+  align-items: baseline;
+  white-space: pre-line;
+}
+.goal svg {
+  align-self: flex-start;
+  margin-top: 3px;
+}
+.action {
+  font: 650 clamp(20px, 1.6vw, 25px)/1.55 var(--serif);
+  text-wrap: pretty;
+  margin: 10px 0;
+}
+.check,
+.judgment,
+.privacy,
+.source,
+.reply {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #48594e;
+}
+.check strong {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--pine);
+  margin-right: 10px;
+}
+.judgment {
+  margin: 18px 0;
+  border-top: 1px solid #dbe4d9;
+  padding-top: 16px;
+}
+.judgment b {
+  color: var(--pine);
+  margin-bottom: 6px;
+}
+.judgment small {
+  color: #5e7062;
+  font-weight: 400;
+  font-size: 11px;
+  padding: 1px 8px;
+}
+.previous,
+.reason {
+  margin-top: 6px;
+}
+.previous {
+  color: #6e776e;
+  font-size: 13px;
+  border-left: 2px solid #ccd9cc;
+  padding-left: 10px;
+}
+.basis {
+  margin-top: 12px;
+}
+.basis summary,
+.history summary {
+  cursor: pointer;
+  color: var(--pine);
+  font-size: 13px;
+}
+.source {
+  border-left: 2px solid #ccd9cc;
+  padding-left: 12px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.source button,
+.citations button {
+  text-align: left;
+  justify-content: start;
+  color: var(--pine);
+  font-weight: 550;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.source button span {
+  flex: none;
+  font-size: 12px;
+  color: var(--hint);
+}
+.source p {
+  margin-top: 4px;
+  white-space: pre-line;
+}
+.study {
+  margin-top: 18px;
+  border-top: 1px solid #dbe4d9;
+  padding-top: 15px;
+  width: 100%;
+  color: var(--pine);
+  text-align: left;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14px;
+}
+.study span {
+  flex: 1;
+  min-width: 0;
+}
+.study small {
+  display: block;
+  margin-top: 2px;
+  color: #546358;
+}
+.study svg {
+  align-self: flex-start;
+  margin-top: 3px;
+}
+.optional summary {
+  cursor: pointer;
+  color: var(--pine);
+  font-size: 14px;
+  padding: 5px 4px;
+}
+.optional[open] summary {
+  margin-bottom: 10px;
+}
+.reply {
+  align-items: baseline;
+  background: #eaf1e9;
+  border-radius: 10px;
+  margin: 10px 0;
+  padding: 10px 14px;
+  white-space: pre-line;
+}
+.actions,
+.themes,
+.citations {
+  flex-wrap: wrap;
+  gap: 10px 15px;
+  margin-top: 16px;
+}
+.citations {
+  display: flex;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.notice,
+.warning {
+  margin-top: 14px;
+  font-size: 13px;
+  color: #556d5c;
+}
+.warning {
+  color: #a14231;
+}
+.history > details {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.history > details > summary {
+  font-size: 15px;
+}
+.history p {
+  font-size: 14px;
+  margin-top: 7px;
+  color: #495c50;
+}
+.target,
+.form label {
+  display: block;
+  margin-top: 18px;
+  font-weight: 550;
+  font-size: 14px;
+}
+.target textarea,
+.form textarea {
+  display: block;
+  resize: vertical;
+  line-height: 1.8;
+  font-weight: 400;
+  margin: 7px 0;
+}
+.themes {
+  gap: 7px;
+  margin-top: 10px;
+}
+.themes button {
+  font-size: 12px;
+  padding: 3px 9px;
+  color: var(--pine);
+  border: 1px solid #dce5da;
+  border-radius: 8px;
+}
+.privacy {
+  background: #f4f6f1;
+  padding: 14px 16px;
+  border-radius: 12px;
+  margin: 18px 0;
+  font-size: 13px;
+}
+.privacy p {
+  margin-top: 6px;
+}
+.consent {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  cursor: pointer;
+  color: var(--pine);
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.consent input {
+  accent-color: var(--pine);
+  flex: none;
+  margin: 4px 0;
+  width: 16px;
+  height: 16px;
+}
+.actions .forget {
+  color: #97543c;
+  margin-left: auto;
+}
+.settings > small {
+  display: block;
+  margin-top: 10px;
+}
+@media (max-width: 600px) {
+  .actions {
+    gap: 9px;
+  }
+  .target textarea,
+  .form textarea {
+    font-size: 16px;
+  }
+  .actions .forget {
+    margin-left: 0;
+  }
+  .privacy {
+    padding: 12px;
+  }
+  .actions button {
+    min-height: 40px;
+  }
+}

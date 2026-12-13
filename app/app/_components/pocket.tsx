@@ -33,6 +33,8 @@ import { dailyFocus } from "../../../lib/coach";
 import { kinds, type Capture } from "../../../lib/pocket";
 import type { Note, State } from "../../../lib/state";
 import { useBook, type Book } from "./use-book";
+import { useGrowth } from "../../use-growth";
+import { TodayLink } from "./daily-action";
 import { GrowthCoach, type GrowthView } from "./coach";
 import { Emblem } from "./emblem";
 import { JournalDate } from "./journal-date";
@@ -166,13 +168,16 @@ function CapturePage({
   const original =
     draft.kind === "复盘" &&
     book.state.notes.find((n) => n.id === draft.followUpId);
+  const daily =
+    draft.followUpId?.startsWith("growth:") &&
+    ["复盘", "随想"].includes(draft.kind);
   async function save() {
     if (listening || sending.current || !draft.body.trim()) return;
     sending.current = true;
     const note: Capture = {
       kind: draft.kind,
       source: draft.source,
-      followUpId: draft.kind === "复盘" ? draft.followUpId : undefined,
+      followUpId: draft.kind === "复盘" || daily ? draft.followUpId : undefined,
       body: draft.body.trim(),
       id: crypto.randomUUID(),
       time: Date.now(),
@@ -208,6 +213,14 @@ function CapturePage({
           <b>{draft.question}</b>
         </section>
       )}
+      {daily && (
+        <section className={css.card}>
+          <small>
+            {draft.kind === "复盘" ? "回看行动与验证标准" : "知行目前的判断"}
+          </small>
+          <p>{draft.question}</p>
+        </section>
+      )}
       <section className={css.paper}>
         {draft.source !== blank.source && (
           <div className={css.paperSource}>
@@ -231,13 +244,15 @@ function CapturePage({
           maxLength={12000}
           rows={7}
           placeholder={
-            draft.kind === "问题"
-              ? "今天，什么问题值得再想一次？"
-              : draft.kind === "节奏"
-                ? "当时发生了什么？我在担心什么？"
-                : draft.kind === "复盘"
-                  ? "试过以后，有什么改变？"
-                  : "此刻，想记下什么？"
+            daily && draft.kind === "随想"
+              ? "哪里理解错了？还需要补充什么细节？"
+              : draft.kind === "问题"
+                ? "今天，什么问题值得再想一次？"
+                : draft.kind === "节奏"
+                  ? "当时发生了什么？我在担心什么？"
+                  : draft.kind === "复盘"
+                    ? "试过以后，有什么改变？"
+                    : "此刻，想记下什么？"
           }
         />
         <div className={css.paperMeta}>
@@ -335,6 +350,11 @@ export function Pocket() {
   const book = useBook();
   const { auth, state: s, mutate } = book;
   const ready = auth.mode === "ready";
+  const daily = useGrowth(
+    ready && (tab === 0 || tab === 3),
+    s.rev + ":" + (s.inboxCursor || ""),
+    true,
+  );
   const checking = auth.mode === "loading";
   const [clock, tick] = useState<Date | null>(null);
   const [draft, set] = useState(blank);
@@ -524,6 +544,7 @@ export function Pocket() {
             )}
             {tab === 0 && (
               <div className={css.stack}>
+                {ready && <TodayLink growth={daily} go={() => go(3)} />}
                 <div
                   className={
                     reading ? css.welcome : `${css.welcome} ${css.illustrated}`
@@ -600,22 +621,25 @@ export function Pocket() {
                       <p>{today.verse[0].replace("，", "，\n")}</p>
                       <small>— {today.verse[1]}</small>
                     </div>
-                    {ready && today.pace === 2 && focus?.active && (
-                      <button className={css.prompt} onClick={() => go(3)}>
-                        <span className={css.promptIcon} aria-hidden="true">
-                          <Leaf size={18} />
-                        </span>
-                        <span>
-                          <span className={css.promptTitle}>成长教练</span>
-                          <small>
-                            {focus.active.note.hypothesis
-                              ? focus.active.review
-                              : focus.active.title}
-                          </small>
-                        </span>
-                        <ChevronRight size={16} className={css.storyArrow} />
-                      </button>
-                    )}
+                    {ready &&
+                      !daily.view?.enabled &&
+                      today.pace === 2 &&
+                      focus?.active && (
+                        <button className={css.prompt} onClick={() => go(3)}>
+                          <span className={css.promptIcon} aria-hidden="true">
+                            <Leaf size={18} />
+                          </span>
+                          <span>
+                            <span className={css.promptTitle}>成长教练</span>
+                            <small>
+                              {focus.active.note.hypothesis
+                                ? focus.active.review
+                                : focus.active.title}
+                            </small>
+                          </span>
+                          <ChevronRight size={16} className={css.storyArrow} />
+                        </button>
+                      )}
                     {ready && today.pace > 0 && (
                       <details className={css.card}>
                         <summary>
@@ -729,7 +753,7 @@ export function Pocket() {
             )}
             {ready && tab === 3 && clock && focus && (
               <GrowthCoach
-                {...{ book, clock, open, record, focus }}
+                {...{ book, clock, open, record, focus, daily }}
                 view={growth}
                 change={(v) => go(3, v)}
               >

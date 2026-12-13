@@ -38,6 +38,11 @@ import {
   Hourglass,
 } from "lucide-react";
 import { ModelSettings } from "./model-settings";
+import { GrowthSettings } from "./growth-settings";
+import { GrowthPanel } from "./growth";
+import { useGrowth } from "./use-growth";
+import growthStyles from "./growth.module.css";
+import type { Evidence } from "../lib/knowledge";
 import { useSession, privateFetch } from "./session";
 import { Access, Account } from "./access";
 import { Courtyard } from "./courtyard";
@@ -53,6 +58,7 @@ import {
 } from "../lib/content";
 import { dailyPlan, pickCourse } from "../lib/daily";
 import {
+  exchangeText,
   linkedReviews,
   publicProfile,
   settled,
@@ -151,6 +157,22 @@ function Brand() {
   );
 }
 
+function OptionalLesson({
+  active,
+  children,
+}: {
+  active: boolean;
+  children: ReactNode;
+}) {
+  if (!active) return children;
+  return (
+    <details className={growthStyles.optional}>
+      <summary>自由研习 · 展开课程与练习</summary>
+      {children}
+    </details>
+  );
+}
+
 export default function Home() {
   return (
     <Access brand={<Brand />}>
@@ -163,6 +185,12 @@ function Study({ username }: { username: string }) {
   const { s, status, save, say, toast, modelConfig, setModelConfig } =
     useSession();
   const online = modelConfig?.enabled;
+  const growth = useGrowth(
+    status === "ok" || status === "conflict",
+    [modelConfig?.version, s.rev, s.inboxCursor].join(":"),
+  );
+  const [refer, setRefer] = useState(true);
+  const recall = !!online && growth.view?.enabled && refer;
   const [page, setPage] = useState(0),
     [mobile, setMobile] = useState(false),
     [mini, collapse] = useState(false),
@@ -195,8 +223,22 @@ function Study({ username }: { username: string }) {
 
   useEffect(() => {
     setNow(new Date());
+    const handleHash = () => {
+      if (location.hash === "#model") {
+        setPage(6);
+        setPreviewCourtyard(false);
+        setMobile(false);
+        open("");
+        window.scrollTo(0, 0);
+      }
+    };
+    handleHash();
+    window.addEventListener("hashchange", handleHash);
     const t = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(t);
+    return () => {
+      window.removeEventListener("hashchange", handleHash);
+      clearInterval(t);
+    };
   }, []);
 
   useEffect(() => {
@@ -316,6 +358,8 @@ function Study({ username }: { username: string }) {
         ("一二三四五六七八九十"[(ld - 1) % 10] || "");
 
   function go(i: number) {
+    if (location.hash === "#model" && i !== 6)
+      history.replaceState(null, "", location.pathname + location.search);
     setPage(i);
     setMobile(false);
     open("");
@@ -327,6 +371,41 @@ function Study({ username }: { username: string }) {
       setBio(s.bio ?? defaultBio);
       setThemesText((s.themes?.length ? s.themes : defaultThemes).join("，"));
     }
+  }
+
+  async function openSource({ id, title }: Pick<Evidence, "id" | "title">) {
+    if (id.startsWith("note:")) {
+      const n = s.notes.find((n) => n.id === id.slice(5));
+      if (n) return record("", n);
+    } else if (id.startsWith("book:") || id.startsWith("article:")) {
+      const article = id.startsWith("book:")
+        ? customReadings.find((a) => a.customId === id.slice(5))
+        : articles[Number(id.slice(8))];
+      if (article) return start(article);
+    } else if (id.startsWith("lesson:")) {
+      const [i, j] = id.slice(7).split("-").map(Number);
+      if (courses[i] && [0, 1, 2].includes(j)) return lessonOpen(i, j);
+    } else if (id.startsWith("chat:")) {
+      for (const [i, message] of s.chat.entries()) {
+        if (message.question.slice(0, 64) !== title) continue;
+        const digest = await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(exchangeText(message)),
+        );
+        const hex = Array.from(new Uint8Array(digest), (v) =>
+          v.toString(16).padStart(2, "0"),
+        ).join("");
+        if (id !== "chat:" + hex) continue;
+        go(5);
+        requestAnimationFrame(() =>
+          document
+            .getElementById("chat-" + i)
+            ?.scrollIntoView({ block: "center" }),
+        );
+        return;
+      }
+    }
+    say("原文已变更或来自另一台设备，请刷新后查看。");
   }
 
   function start(a: ReadingItem) {
@@ -510,10 +589,11 @@ function Study({ username }: { username: string }) {
         body: JSON.stringify({
           q: t.trim(),
           modelVersion: modelConfig?.version,
+          growthRev: recall ? growth.view?.rev : undefined,
           pace,
           lens,
           topic: context?.title || "",
-          material: context?.body.join("\n") || "",
+          material: context?.body.join("\n").slice(0, 8000) || "",
         }),
       });
       const msg = await res.json();
@@ -570,6 +650,17 @@ function Study({ username }: { username: string }) {
                   ][pace]}
         </p>
         <div className="lens-bar">
+          {online && growth.view?.enabled && (
+            <button
+              type="button"
+              aria-pressed={refer}
+              className={"lens-chip " + (refer ? "active" : "")}
+              onClick={() => setRefer(!refer)}
+            >
+              <Library size={14} />
+              {refer ? "已关联书房" : "关联书房"}
+            </button>
+          )}
           <button
             type="button"
             className={"lens-chip " + (lens === "triad" ? "active" : "")}
@@ -623,7 +714,15 @@ function Study({ username }: { username: string }) {
         {full && (
           <small>
             {online
-              ? "发送时仅提交本次问题、视角模式、精力档位与当前关联文章，私密笔记不出本机。"
+              ? (recall
+                  ? "本次将参考你的长期目标、最近判断和相关书房摘录。可点击“已关联书房”关闭。"
+                  : "本次仅发送问题、视角、时间建议和关联文章。") +
+                (growth.view?.enabled && !recall
+                  ? " 自动成长仍会参考已保存的推演。"
+                  : "") +
+                (context && context.body.join("\n").length > 8000
+                  ? " 关联文章限前 8000 字。"
+                  : "")
               : "当前按关键词与跨职能框架引导。点击“接入模型”可切换到个人 API。"}
           </small>
         )}
@@ -818,6 +917,22 @@ function Study({ username }: { username: string }) {
     ? !!s.notes.find((n) => n.id === draft.id)?.public
     : false;
 
+  const dailyAction = (
+    <GrowthPanel
+      growth={growth}
+      open={openSource}
+      notes={s.notes}
+      online={!!online}
+      modelVersion={modelConfig?.version || ""}
+      detailed={page === 4}
+      setup={() => go(6)}
+      showGrowth={() => go(4)}
+      feedback={(n) =>
+        save((v) => ({ notes: [n, ...v.notes] }), "已保存到私密思考")
+      }
+    />
+  );
+
   return (
     <div
       className={"shell " + (mini ? "mini " : "") + (mobile ? "mobile" : "")}
@@ -973,65 +1088,68 @@ function Study({ username }: { username: string }) {
               </section>
               <div className="columns">
                 <div className="stack">
-                  <section className="box daily" aria-label="今日练习">
-                    <div className="row spread">
-                      <h2>
-                        <CalendarDays />
-                        今日研习
-                      </h2>
-                      <select
-                        aria-label="更换今日学习方向"
-                        value={today.course}
-                        onChange={(e) =>
-                          void save({
-                            plan: pickCourse(s, day, Number(e.target.value)),
-                          })
+                  {dailyAction}
+                  <OptionalLesson active={!!growth.view?.enabled}>
+                    <section className="box daily" aria-label="今日练习">
+                      <div className="row spread">
+                        <h2>
+                          <CalendarDays />
+                          今日研习
+                        </h2>
+                        <select
+                          aria-label="更换今日学习方向"
+                          value={today.course}
+                          onChange={(e) =>
+                            void save({
+                              plan: pickCourse(s, day, Number(e.target.value)),
+                            })
+                          }
+                        >
+                          {courses.map(([courseName], i) => (
+                            <option key={courseName} value={i}>
+                              {courseName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="daily-meta" aria-live="polite">
+                        {today.weekend ? "周末" : hour >= 18 ? "今晚" : "今天"}{" "}
+                        · 建议 {today.minutes} 分钟（尽兴即止，无需补打卡）
+                        {today.review
+                          ? " · 重温"
+                          : today.completed
+                            ? " · 已完成"
+                            : " · 练习 " + (today.lesson + 1)}
+                      </div>
+                      <h3>{today.title}</h3>
+                      <p>{courses[today.course][2 + today.lesson * 2]}</p>
+                      <p className="daily-guide">
+                        {
+                          [
+                            "挑一个细节体会即可。松弛一点，今天做到这里就好。",
+                            "研习 20 分钟，留 10 分钟合上材料写自己的独立判断。",
+                            "先写先验假设，再用两个反例对照验证，诚实记录复盘。",
+                          ][pace]
                         }
-                      >
-                        {courses.map(([courseName], i) => (
-                          <option key={courseName} value={i}>
-                            {courseName}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="daily-meta" aria-live="polite">
-                      {today.weekend ? "周末" : hour >= 18 ? "今晚" : "今天"} ·
-                      建议 {today.minutes} 分钟（尽兴即止，无需补打卡）
-                      {today.review
-                        ? " · 重温"
-                        : today.completed
-                          ? " · 已完成"
-                          : " · 练习 " + (today.lesson + 1)}
-                    </div>
-                    <h3>{today.title}</h3>
-                    <p>{courses[today.course][2 + today.lesson * 2]}</p>
-                    <p className="daily-guide">
-                      {
-                        [
-                          "挑一个细节体会即可。松弛一点，今天做到这里就好。",
-                          "研习 20 分钟，留 10 分钟合上材料写自己的独立判断。",
-                          "先写先验假设，再用两个反例对照验证，诚实记录复盘。",
-                        ][pace]
-                      }
-                    </p>
-                    <div className="row daily-actions">
-                      <button
-                        className={today.completed ? "plain" : "primary"}
-                        onClick={() => lessonOpen(today.course, today.lesson)}
-                      >
-                        <BookOpen size={16} />
-                        {today.completed ? "回看练习" : "开始练习"}
-                      </button>
-                      <button
-                        className={today.completed ? "primary" : "plain"}
-                        onClick={reflectToday}
-                      >
-                        <PenLine size={16} />
-                        {today.reflection ? "查看复盘" : "写下复盘"}
-                      </button>
-                    </div>
-                  </section>
+                      </p>
+                      <div className="row daily-actions">
+                        <button
+                          className={today.completed ? "plain" : "primary"}
+                          onClick={() => lessonOpen(today.course, today.lesson)}
+                        >
+                          <BookOpen size={16} />
+                          {today.completed ? "回看练习" : "开始练习"}
+                        </button>
+                        <button
+                          className={today.completed ? "primary" : "plain"}
+                          onClick={reflectToday}
+                        >
+                          <PenLine size={16} />
+                          {today.reflection ? "查看复盘" : "写下复盘"}
+                        </button>
+                      </div>
+                    </section>
+                  </OptionalLesson>
 
                   {openQuestions.length > 0 && (
                     <section className="box open-questions">
@@ -1162,7 +1280,7 @@ function Study({ username }: { username: string }) {
                 </div>
               </div>
               <p className="muted">
-                草稿、假设与失败复盘默认锁在内院；经验证与隔夜沉淀的定见、诗文，可择优陈列于公开前庭。
+                草稿、假设与失败复盘默认私密。经验证与隔夜沉淀的定见、诗文，可择优陈列于公开前庭。
               </p>
               {tabs(
                 ["全部", ...kinds, "待验证", "已公开"],
@@ -1184,6 +1302,7 @@ function Study({ username }: { username: string }) {
 
           {page === 4 && (
             <div className="stack">
+              {dailyAction}
               <section className="box">
                 <h2>修身与沉淀</h2>
                 <p className="muted">
@@ -1252,16 +1371,30 @@ function Study({ username }: { username: string }) {
                     <button
                       className="link"
                       onClick={() =>
-                        confirm("清空本机对话记录？") && save({ chat: [] })
+                        confirm("清空对话记录及直接引用这些对话的成长判断？") &&
+                        save({ chat: [] })
                       }
                     >
                       清空记录
                     </button>
                   </div>
                   {s.chat.map((m, i) => (
-                    <div className="exchange" key={i}>
+                    <div className="exchange" key={i} id={"chat-" + i}>
                       <strong>{m.question}</strong>
                       <p>{m.answer}</p>
+                      {!!m.sources?.length && (
+                        <div className={growthStyles.citations}>
+                          {m.sources.map((source) => (
+                            <button
+                              key={source.ref}
+                              onClick={() => openSource(source)}
+                            >
+                              [{source.ref}] {source.kind} · {source.title}
+                              <ArrowUpRight size={14} />
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <small>{m.by}</small>
                     </div>
                   ))}
@@ -1272,6 +1405,16 @@ function Study({ username }: { username: string }) {
 
           {page === 6 && (
             <div className="stack">
+              {modelConfig && (
+                <>
+                  <ModelSettings info={modelConfig} changed={setModelConfig} />
+                  <GrowthSettings
+                    growth={growth}
+                    model={modelConfig}
+                    themes={s.themes?.length ? s.themes : defaultThemes}
+                  />
+                </>
+              )}
               <Account username={username} />
               <section className="box settings">
                 <div className="row spread">
@@ -1339,15 +1482,12 @@ function Study({ username }: { username: string }) {
                 </button>
               </section>
 
-              {modelConfig && (
-                <ModelSettings info={modelConfig} changed={setModelConfig} />
-              )}
-
               <section className="box settings">
-                <h2>本机数据与备份</h2>
+                <h2>书房数据与备份</h2>
                 <p>
-                  全部笔记、私人藏书、阅读进度和最近 80 次推演存储在本机 SQLite
-                  数据库。导出文件包含私密内院内容，请妥善保管。
+                  笔记、私人藏书、阅读进度和最近 80 次推演存储在书房的 SQLite
+                  数据库。导出文件含私密笔记和行动反馈，不含独立保存的长期目标、AI
+                  判断或模型密钥。请妥善保管。
                 </p>
                 <button
                   className="plain"
@@ -1471,7 +1611,7 @@ function Study({ username }: { username: string }) {
                       aria-label="移出藏书"
                       onClick={async () => {
                         if (
-                          confirm("从私人藏书中移除这篇材料？") &&
+                          confirm("移除这篇藏书及直接引用它的成长判断？") &&
                           (await save(
                             {
                               library: (s.library || []).filter(
@@ -1660,7 +1800,7 @@ function Study({ username }: { username: string }) {
                   <span>
                     陈列至「公开前庭」
                     <small>
-                      （仅公开标题、一句话定见与正文；验证思路与失败复盘永留内院）
+                      （公开内容包括标题、一句话定见和正文。验证思路与失败复盘不在前庭展示）
                     </small>
                   </span>
                 </label>
@@ -1697,7 +1837,9 @@ function Study({ username }: { username: string }) {
                       title="删除记录"
                       onClick={async () => {
                         if (
-                          confirm("确定删除这条记录？") &&
+                          confirm(
+                            "删除这条记录及直接引用它的成长判断？其他手写记录会保留。",
+                          ) &&
                           (await save(
                             { notes: s.notes.filter((x) => x.id !== draft.id) },
                             "记录已删除",
