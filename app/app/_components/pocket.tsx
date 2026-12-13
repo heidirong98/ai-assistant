@@ -373,6 +373,17 @@ export function Pocket() {
       </div>
     );
   const today = dailyPlan(s, clock);
+  const hour = clock.getHours();
+  const greeting =
+    hour < 6
+      ? "夜深了"
+      : hour < 11
+        ? "早上好"
+        : hour < 14
+          ? "中午好"
+          : hour < 18
+            ? "下午好"
+            : "晚上好";
   const pace = ready ? today.pace : (guestPace ?? today.pace);
   const verse = verses[clock.getDay()];
   const selected = articles.filter((a) =>
@@ -502,8 +513,18 @@ export function Pocket() {
             )}
             {tab === 0 && (
               <div className={css.stack}>
-                <div hidden={reading}>
-                  <Voyage key={today.day} day={today.day} open={open} />
+                <div
+                  className={
+                    reading ? css.welcome : `${css.welcome} ${css.illustrated}`
+                  }
+                >
+                  <span className={css.salutation}>
+                    {greeting}
+                    {ready && s.name ? "，" + s.name : ""}
+                  </span>
+                  <div hidden={reading}>
+                    <Voyage key={today.day} day={today.day} open={open} />
+                  </div>
                 </div>
                 {reading && (
                   <>

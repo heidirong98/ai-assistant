@@ -311,6 +311,44 @@
   color: var(--ink-1);
 }
 
+.welcome {
+  position: relative;
+  min-width: 0;
+}
+
+.salutation {
+  display: block;
+  color: #354e44;
+  font: 500 clamp(15px, 4.1vw, 18px)/1.6 var(--serif);
+  letter-spacing: 0.05em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.illustrated .salutation {
+  position: absolute;
+  top: clamp(14px, 5vw, 28px);
+  left: 0;
+  z-index: 1;
+  max-width: 47%;
+  pointer-events: none;
+  text-shadow: 0 1px 4px #fff9ec;
+}
+
+.illustrated::after {
+  content: "";
+  position: absolute;
+  inset: 0 35% auto calc(-1 * var(--gutter));
+  height: clamp(72px, 24vw, 118px);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 75% 50% at 24% 50%,
+    #fcf6e9cc,
+    transparent 100%
+  );
+}
+
 .brandMark {
   width: 24px;
   height: 24px;
