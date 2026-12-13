@@ -1,4 +1,6 @@
 .phone {
+  --pine: #14584e;
+  --digits: ui-monospace, "SFMono-Regular", Menlo, monospace;
   --dim: #676f65;
   --red: #ac4e32;
   --ground: var(--paper);
@@ -16,8 +18,9 @@
   padding-bottom: calc(112px + env(safe-area-inset-bottom));
   color: #233d34;
   overflow-wrap: anywhere;
-  background: var(--ground);
-
+  background:
+    radial-gradient(ellipse 76% 320px at 87% 4%, #dfeee67d, transparent),
+    var(--ground);
   -webkit-tap-highlight-color: transparent;
 }
 .phone h1,
@@ -145,10 +148,18 @@
   stroke-width: 2;
 }
 .date {
+  display: flex;
+  align-items: center;
+  gap: 11px;
   margin: 16px 0 3px;
   font-size: 13px;
-  letter-spacing: 0.08em;
-  color: #626656;
+  letter-spacing: 0.05em;
+  color: #52695e;
+}
+.date span {
+  font: 500 13px var(--digits);
+  color: var(--pine);
+  letter-spacing: 0.06em;
 }
 .seal {
   display: inline-block;
@@ -201,9 +212,12 @@
 .phone .primary {
   min-height: 48px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 13px;
   padding: 10px 18px;
-  background: var(--pine);
+  background: linear-gradient(110deg, #103f3c, #18695d);
+  box-shadow:
+    inset 0 1px 0 #ffffff2e,
+    0 4px 10px #123e350c;
   color: white;
   font-size: 16px;
   flex: none;
@@ -526,6 +540,7 @@ details.card[open] summary:after {
   padding: 7px 5px calc(7px + env(safe-area-inset-bottom));
 }
 .dock button {
+  position: relative;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -545,7 +560,16 @@ details.card[open] summary:after {
   font-weight: 750;
 }
 .dock button[aria-current] svg {
-  stroke-width: 2.4;
+  stroke-width: 2;
+}
+.dock button[aria-current]::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  height: 2px;
+  width: 24px;
+  border-radius: 4px;
+  background: var(--pine);
 }
 .notice {
   position: fixed;

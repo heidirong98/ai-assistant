@@ -16,7 +16,7 @@ export const practices = [
   },
   {
     label: "商业判断",
-    heading: "多想一步，算清增量。",
+    heading: "算清这笔增量。",
     match: /营收|利润|转化率|收益|成本|补贴|增量|定价|折扣|商业|roi/i,
     title: "哪些结果原本就会发生？",
     action:
@@ -27,7 +27,7 @@ export const practices = [
   },
   {
     label: "产品验证",
-    heading: "去看看真实的使用过程。",
+    heading: "看看用户怎么做。",
     match: /指标|产品|业务|预警|订单|用户|功能|使用|酒店|需求|商家|上线/,
     title: "上线以后，谁改变了做法？",
     action:
@@ -172,18 +172,21 @@ export function historyFor(
   now: Date,
 ) {
   const today = beijingDay(now);
-  const start = new Date(Date.parse(today) - 13 * 86400000)
-    .toISOString()
-    .slice(0, 10);
+  const fortnight = Array.from({ length: 14 }, (_, index) =>
+    new Date(Date.parse(today) - (13 - index) * 86400000)
+      .toISOString()
+      .slice(0, 10),
+  );
   const reviewed = linkedReviews(notes.filter((n) => !n.public));
   const related = notes.filter(
     (n) => eligible(n) && practiceFor(n) === current.practice,
   );
   const recent = related.filter((n) => {
     const day = dayOf(n);
-    return day >= start && day <= today;
+    return day >= fortnight[0] && day <= today;
   });
-  const days = new Set(recent.map(dayOf)).size;
+  const dates = new Set(recent.map(dayOf));
+  const timeline = fortnight.map((day) => ({ day, marked: dates.has(day) }));
   const experience = related
     .filter((n) => n.id !== current.note.id)
     .map((n) => {
@@ -200,5 +203,5 @@ export function historyFor(
     })
     .filter((n) => n.body)
     .sort((a, b) => b.time - a.time)[0];
-  return { days, recent, experience };
+  return { days: dates.size, recent, experience, timeline };
 }

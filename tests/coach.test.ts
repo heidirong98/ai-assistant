@@ -100,6 +100,12 @@ test("教练找得到过去的有效做法，不把导入次数当作天数，�
     now,
   );
   assert.equal(history.days, 2);
+  assert.equal(history.timeline.length, 14);
+  assert.equal(history.timeline[0].day, "2026-11-29");
+  assert.deepEqual(
+    history.timeline.filter((t) => t.marked).map((t) => t.day),
+    ["2026-12-11", "2026-12-12"],
+  );
   assert.equal(history.experience.body, notes[0].body);
   const review = {
     ...more,
@@ -121,6 +127,37 @@ test("教练找得到过去的有效做法，不把导入次数当作天数，�
     coaching(Array.from({ length: 8 }, (_, i) => ({ ...more, id: String(i) })))
       .length,
     8,
+  );
+});
+
+test("近两周的刻度以北京时间为准，排除公开、超期、其他视角和未来的记录", () => {
+  const make = (day: string, id: string) => ({
+    ...notes[1],
+    id,
+    source: "每日回顾 · " + day,
+  });
+  const records = [
+    make("2026-11-29", "old"),
+    make("2026-11-30", "first"),
+    { ...make("2026-12-01", "public"), public: true },
+    { ...make("2026-12-02", "other"), body: "同步接口故障排查" },
+    make("2026-12-14", "later"),
+    notes[1],
+  ];
+  const history = historyFor(
+    records,
+    coaching([notes[1]])[0],
+    new Date("2026-12-12T16:01:00Z"),
+  );
+  assert.deepEqual(history.timeline[0], { day: "2026-11-30", marked: true });
+  assert.deepEqual(history.timeline.at(-1), {
+    day: "2026-12-13",
+    marked: false,
+  });
+  assert.equal(history.days, 2);
+  assert.deepEqual(
+    history.recent.map((n) => n.id),
+    ["first", notes[1].id],
   );
 });
 

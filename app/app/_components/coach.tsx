@@ -26,6 +26,8 @@ import { beijingDay, signals } from "../../../lib/reflections.mjs";
 import type { ModelInfo } from "../../../lib/model";
 import { privateFetch } from "../../session";
 import { CoachPicker } from "./coach-picker";
+import { TideHeading } from "./tide";
+import { JournalDate } from "./journal-date";
 import { ImportReflections } from "./import-reflections";
 import { post, type Book } from "./use-book";
 import css from "../mobile.module.css";
@@ -155,6 +157,88 @@ function Evidence({ text }: { text: string }) {
   );
 }
 
+function ReflectionDate({
+  guide,
+  history,
+}: {
+  guide: Item;
+  history: ReturnType<typeof historyFor>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const { note, practice } = guide;
+  const { timeline, days, recent } = history;
+  const label = "近 14 天有 " + days + " 天写过「" + practice.label + "」";
+  return (
+    <>
+      <div className={ui.meta}>
+        <small>
+          {date(Date.parse(dayOf(note)))} · {note.signal || note.kind}
+        </small>
+        {days > 0 && (
+          <button
+            className={ui.trace}
+            aria-expanded={expanded}
+            aria-label={label}
+            aria-haspopup="dialog"
+            onClick={() => {
+              setExpanded(true);
+              sheet.current?.showModal();
+            }}
+          >
+            近 14 天
+            <span aria-hidden="true">
+              {timeline.map(({ day, marked }) => (
+                <i key={day} data-marked={marked} />
+              ))}
+            </span>
+            <ChevronDown size={14} />
+          </button>
+        )}
+      </div>
+
+      <dialog
+        className={ui.history}
+        ref={sheet}
+        aria-label={practice.label + "相关记录"}
+        onClose={() => setExpanded(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <div>
+          <div className={ui.sheetHead}>
+            <div className={css.split}>
+              <h2>{practice.label}</h2>
+              <button
+                className={ui.icon}
+                aria-label="关闭相关记录"
+                onClick={() => sheet.current?.close()}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <small>近 14 天 · 有 {days} 天留下了记录</small>
+          </div>
+          {expanded &&
+            recent.map((n) => {
+              const day = dayOf(n);
+              return (
+                <div key={n.id} className={ui.memory}>
+                  <small>
+                    <time dateTime={day}>{day.slice(5).replace("-", ".")}</time>{" "}
+                    · {n.signal || n.kind}
+                  </small>
+                  <Evidence text={n.body} />
+                </div>
+              );
+            })}
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 function Practice({
   archive,
   item,
@@ -187,10 +271,11 @@ function Practice({
     setPlan(next);
   }
   const guide = useMemo(() => suggestion(note, lens), [note, lens]);
-  const { days, experience, recent } = useMemo(
+  const history = useMemo(
     () => historyFor(book.state.notes, guide, clock),
     [book.state.notes, guide, clock],
   );
+  const { experience } = history;
   const positive = note.signal === "做得好";
   const saved = note.hypothesis?.trim();
   const label = positive ? "复用方法" : "判断";
@@ -212,32 +297,34 @@ function Practice({
   }
   return (
     <section>
-      <h2 className={ui.heading}>
+      <TideHeading>
         {saved
-          ? "回看当时的" + label + "。"
+          ? positive
+            ? "再试一次，如何？"
+            : "回看当时的判断。"
           : positive
             ? "这一步，值得留下。"
             : lens.heading}
-      </h2>
-      <div className={ui.origin}>
-        <small>
-          {date(note.time)} · {note.signal || note.kind}
-        </small>
-        <Evidence text={note.body} />
-      </div>
-      {(saved || experience) && (
-        <div className={ui.past}>
-          <small>
-            {saved
-              ? "当时写下的" + label
-              : date(experience.time) + " · 你曾写下"}
-          </small>
-          <Evidence
-            key={saved || experience.note.id}
-            text={saved || experience.body}
-          />
+      </TideHeading>
+      <div className={ui.thread}>
+        <div className={ui.origin}>
+          <ReflectionDate key={lens.label} guide={guide} history={history} />
+          <Evidence text={note.body} />
         </div>
-      )}
+        {(saved || experience) && (
+          <div className={ui.past}>
+            <small>
+              {saved
+                ? "当时写下的" + label
+                : date(experience.time) + " · 你曾写下"}
+            </small>
+            <Evidence
+              key={saved || experience.note.id}
+              text={saved || experience.body}
+            />
+          </div>
+        )}
+      </div>
       <h3 className={ui.question}>{saved ? guide.review : guide.title}</h3>
       {plan ? (
         <div className={ui.editor}>
@@ -325,19 +412,6 @@ function Practice({
             <small>{date(experience.time)} · 你曾写下</small>
             <Evidence text={experience.body} />
           </div>
-        )}
-        {days >= 2 && (
-          <details className={ui.history}>
-            <summary>
-              近 14 天有 {days} 天留下「{lens.label}」相关记录
-            </summary>
-            {recent.map((n) => (
-              <p key={n.id}>
-                {date(n.time)} · {n.body.slice(0, 120)}
-                {n.body.length > 120 ? "…" : ""}
-              </p>
-            ))}
-          </details>
         )}
         <div className={ui.tools}>
           <button
@@ -522,13 +596,7 @@ export function GrowthCoach(props: CoachProps) {
           导入日总结
         </button>
       </div>
-      <div className={ui.date}>
-        {date(clock.getTime())} ·{" "}
-        {clock.toLocaleDateString("zh-CN", {
-          timeZone: "Asia/Shanghai",
-          weekday: "long",
-        })}
-      </div>
+      <JournalDate clock={clock} timeZone="Asia/Shanghai" />
       {active ? (
         <Practice
           key={active.note.id}
@@ -537,9 +605,9 @@ export function GrowthCoach(props: CoachProps) {
         />
       ) : (
         <section>
-          <h2 className={ui.heading}>
+          <TideHeading>
             {completed ? "今天，先到这里。" : "今天，有什么想法？"}
-          </h2>
+          </TideHeading>
           {completed ? (
             <div className={ui.past}>
               <small>今天的复盘</small>

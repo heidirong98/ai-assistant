@@ -34,6 +34,7 @@ import { kinds, type Capture } from "../../../lib/pocket";
 import type { Note } from "../../../lib/state";
 import { useBook, type Book } from "./use-book";
 import { GrowthCoach, type GrowthView } from "./coach";
+import { JournalDate } from "./journal-date";
 import { Voice } from "./voice";
 import { Login, Profile } from "./profile";
 import css from "../mobile.module.css";
@@ -461,13 +462,7 @@ export function Pocket() {
                   {ready ? "我的书房" : "登录书房"} <ChevronRight size={16} />
                 </button>
               </div>
-              <div className={css.date}>
-                {clock.toLocaleDateString("zh-CN", {
-                  month: "long",
-                  day: "numeric",
-                  weekday: "long",
-                })}
-              </div>
+              <JournalDate clock={clock} />
               <h1>
                 {greeting}
                 {ready ? "，" + s.name : ""}
