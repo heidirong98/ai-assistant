@@ -102,180 +102,82 @@ const scenes = [
   },
 ];
 
-function Lantern({ lit, delay }: { lit: boolean; delay: number }) {
-  return (
-    <g className={ui.swing} style={{ animationDelay: delay + "s" }}>
-      <path d="M0 0V48" stroke="#743622" />
-      <g transform="translate(0 23)">
-        {lit && <circle className={ui.star} r="41" fill="url(#halo)" />}
-        <g key={String(lit)} className={lit ? ui.lit : undefined}>
-          <ellipse rx="18" ry="15" fill={lit ? "url(#flame)" : "url(#silk)"} />
-          <g
-            stroke={lit ? "#de6625" : "#ffb66a"}
-            strokeWidth=".7"
-            fill="none"
-            opacity=".68"
-          >
-            <ellipse rx="13" ry="14.8" />
-            <ellipse rx="5.5" ry="14.8" />
-          </g>
-          {[-16, 13].map((y) => (
-            <g key={y} transform={`translate(-7 ${y})`}>
-              <rect width="14" height="4" rx="1" fill="#753622" />
-              <path d="M1 2H13" stroke="#efb656" />
-            </g>
-          ))}
-          <circle cy="19" r="2.1" fill="#e19c3b" />
-          <path d="M0 21L-2.4 33Q0 35 2.4 33Z" fill="#bd4123" />
-          <path d="M0 22V33M-2 23H2" stroke="#f29642" strokeWidth=".8" />
-        </g>
-      </g>
-    </g>
-  );
-}
-
 function River({ step }: { step: number }) {
-  const [jump, play] = useState(0);
-  const [x, y] = [
-    [48, 139],
-    [130, 131],
-    [201, 145],
-    [277, 137],
-  ][step];
+  const [ripple, setRipple] = useState({ x: 108, y: 137, id: 0 });
   return (
     <button
       type="button"
       className={ui.play}
-      aria-label="逗逗船上的橘猫"
-      onClick={() => play(jump + 1)}
+      aria-label="轻触江面，泛起涟漪"
+      onClick={(event) => {
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const x = event.detail
+          ? ((event.clientX - bounds.left) * 360) / bounds.width
+          : 108;
+        const y = ((event.clientY - bounds.top) * 172) / bounds.height;
+        setRipple({
+          x: Math.max(24, Math.min(258, x)),
+          y: y >= 130 && y <= 147 ? y : 137,
+          id: ripple.id + 1,
+        });
+      }}
     >
       <svg viewBox="0 0 360 172" className={ui.river} aria-hidden="true">
         <defs>
-          <radialGradient id="silk" cx=".4" cy=".4" r=".6">
-            <stop stopColor="#f88753" />
-            <stop offset=".75" stopColor="#ce4529" />
-            <stop offset="1" stopColor="#912b1a" />
-          </radialGradient>
-          <radialGradient id="flame">
-            <stop stopColor="#fffddd" />
-            <stop offset=".62" stopColor="#ffcd52" />
-            <stop offset="1" stopColor="#f46220" />
-          </radialGradient>
-          <radialGradient id="halo">
-            <stop stopColor="#ffb62c" />
-            <stop offset="1" stopColor="#ffb62c" stopOpacity="0" />
+          <linearGradient id="dusk" x2="0" y2="1">
+            <stop stopColor="#fff8e9" />
+            <stop offset=".29" stopColor="#8191a0" />
+            <stop offset=".52" stopColor="#c8af9f" />
+            <stop offset=".73" stopColor="#829494" />
+            <stop offset=".81" stopColor="#70858a" />
+            <stop offset="1" stopColor="#fff8e9" />
+          </linearGradient>
+          <radialGradient id="afterglow">
+            <stop stopColor="#ffe5ac" />
+            <stop offset=".34" stopColor="#ffaf65" stopOpacity=".48" />
+            <stop offset="1" stopColor="#f39259" stopOpacity="0" />
           </radialGradient>
         </defs>
         <image href="/mountain.png" x="-145" width="516" height="172" />
-        <path
-          d="M-8 32C80 6 138 44 191 -6"
-          stroke="#673822"
-          strokeWidth="1.1"
-          fill="none"
-        />
-        {[
-          [35, 23.4, 1.18],
-          [89, 21.8, 0.91],
-          [138, 19.8, 0.7],
-        ].map(([cx, cy, size], i) => (
-          <g key={cx} transform={`translate(${cx} ${cy}) scale(${size})`}>
-            <Lantern lit={i < step} delay={-i * 1.4} />
-          </g>
-        ))}
-        {Array.from({ length: step }, (_, i) => (
-          <g key={i} transform={`translate(${[35, 89, 138][i]} 122)`}>
-            <path
-              className={ui.star}
-              stroke="#df9034"
-              strokeLinecap="round"
-              fill="none"
-              d="M-4 0h7m-11 4h13m-8 3h13m-19 5h10m-4 5h9m-15 6h8m-2 6h5"
-            />
-          </g>
-        ))}
-        <g
-          className={ui.boat}
-          style={{ transform: `translate(${x}px,${y}px)` }}
-        >
-          <path
-            d="M-35 2Q0 12 30 2L18 8H-21ZM-16 11H8L-6 14Z"
-            fill="#744331"
-            opacity=".19"
-          />
-          <path
-            d="M-46 4h23m-14 4h28m20-2h25"
-            stroke="#ffffee"
-            strokeLinecap="round"
-          />
-          <g className={ui.bob}>
-            <path d="M-22 -12L-39 6" stroke="#713d25" strokeWidth="2" />
-            <path d="M-31 -6Q-30 -26 -18 -25Q-3 -25 0 -5Z" fill="#875233" />
-            <path
-              d="M-27 -7Q-26 -21 -17 -24M-21 -6Q-21 -20 -13 -23"
-              stroke="#d99855"
-              fill="none"
-            />
-            <path d="M-16 -5Q-14 -38 0 -6Z" fill="#3f3027" />
-            <g key={jump} className={jump ? ui.jump : undefined}>
-              <path
-                d="M7 -9Q-3 -5 -4 -14Q-5 -20 -8 -17"
-                fill="none"
-                stroke="#db702b"
-                strokeWidth="4"
-                strokeLinecap="round"
-              />
-              <ellipse cx="10" cy="-13" rx="8" ry="9" fill="#db702b" />
-              <path
-                d="M4 -16L-6 -20L-3 -16L-7 -14L5 -15H16"
-                stroke="#ad3223"
-                strokeWidth="2"
-                fill="#bd3d25"
-              />
-              <path
-                d="M1 -23L2 -33L8 -29Q11 -30 15 -29L21 -33L21 -23Q22 -16 11 -16Q0 -16 1 -23"
-                fill="#f59e44"
-                stroke="#a55325"
-                strokeWidth=".8"
-              />
-              <path
-                d="M2 -21Q6 -20 11 -25Q15 -20 20 -21Q19 -16 11 -16Q3 -16 2 -21"
-                fill="#fff8de"
-              />
-              <path d="M9 -29l1 3m3 -3v3" stroke="#bc5824" strokeWidth="1.5" />
-              <g fill="#46291c">
-                <circle cx="6" cy="-23" r="1.2" />
-                <circle cx="16" cy="-23" r="1.2" />
-                <path d="M10 -21h3l-1.5 1.6Z" />
-              </g>
-              <path
-                d="M4 -20l-6 -1m6 2l-5 1m19 -2l6 -1m-6 2l5 1"
-                stroke="#693824"
-                strokeWidth=".6"
-              />
-            </g>
-            <path d="M-36 -10Q1 -2 35 -12L22 0H-24Z" fill="#573327" />
-            <path d="M-34 -9Q1 -1 33 -11L28 -6Q1 0 -29 -5Z" fill="#b26838" />
-            <path
-              d="M-36 -10Q1 -2 35 -12"
-              stroke="#f8c478"
-              fill="none"
-              strokeWidth="1.6"
-            />
-          </g>
+        <g className={ui.dusk} opacity={[0, 0.22, 0.5, 0.82][step]}>
+          <rect width="360" height="172" fill="url(#dusk)" />
         </g>
-        {step === 3 && (
-          <g className={ui.rise}>
-            {Array.from({ length: 20 }, (_, i) => (
-              <circle
-                key={i}
-                cx={16 + i * 17}
-                cy={128 - ((i * 23) % 75)}
-                r={(i % 3) + 0.5}
-                fill="#de842c"
-              />
-            ))}
-          </g>
-        )}
+        <g className={ui.light} opacity={[0, 0.76, 0.55, 0.24][step]}>
+          <ellipse cx="220" cy="64" rx="83" ry="41" fill="url(#afterglow)" />
+          <ellipse cx="220" cy="134" rx="37" ry="23" fill="url(#afterglow)" />
+          <path
+            className={ui.glint}
+            fill="none"
+            stroke="#fff4c7"
+            strokeWidth=".75"
+            d="M218 120h5m-10 3h9m-3 2h8m-19 3h12m-4 4h15m-19 5h9m-3 4h9m-19 6h12"
+          />
+        </g>
+        {/* Light falls inside the painted boat's cabin. */}
+        <g className={ui.light} opacity={[0, 0, 0.6, 1][step]}>
+          <circle cx="178" cy="121.5" r="8" fill="url(#afterglow)" />
+          <circle cx="178" cy="121.5" r="1.1" fill="#fff1c5" />
+          <path
+            className={ui.glint}
+            fill="none"
+            stroke="#ffdc96"
+            d="M177 126h2m-3 2h5m-4 3h2m-5 3h5m-2 4h4"
+          />
+        </g>
+        <g transform={`translate(${ripple.x} ${ripple.y})`}>
+          {ripple.id > 0 && (
+            <g
+              key={ripple.id}
+              className={ui.ripple}
+              fill="none"
+              strokeWidth=".6"
+            >
+              <ellipse rx="28" ry="4" stroke="#556d68" />
+              <ellipse rx="27" ry="3.5" stroke="#fff9e9" />
+              <ellipse rx="16" ry="2" stroke="#fff9e9" />
+            </g>
+          )}
+        </g>
       </svg>
     </button>
   );
@@ -316,17 +218,17 @@ export function Voyage({
       <River step={progress.length} />
       <div className={ui.sky}>
         <div className={ui.caption}>
-          <span>{finished ? "灯火满江" : scene.name}</span>
+          <span>{finished ? "归舟" : scene.name}</span>
         </div>
-        <span className={ui.count}>{progress.length} / 3 盏</span>
+        <span className={ui.count}>已行 {progress.length} / 3 站</span>
       </div>
       <div key={stage + "-" + show} className={ui.text} aria-live="polite">
         {show ? (
           <>
             <h2>
               {finished
-                ? "三盏灯亮了，靠岸歇一会儿。"
-                : scene.name + " · 点亮一盏灯"}
+                ? "靠岸了，歇一会儿。"
+                : scene.verse[Number(progress.at(-1))]}
             </h2>
             <p>{scene.options[Number(progress.at(-1))][1]}</p>
             {finished && (

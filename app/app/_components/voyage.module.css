@@ -11,6 +11,8 @@
   background: transparent;
   transform: none;
   touch-action: manipulation;
+  isolation: isolate;
+  margin-inline: auto;
 }
 .sky {
   display: flex;
@@ -30,31 +32,6 @@
 }
 .count {
   font: 12px var(--digits);
-}
-.swing {
-  animation: sway 3s ease-in-out infinite alternate;
-}
-.jump {
-  animation: leap 0.75s ease-out;
-}
-@keyframes sway {
-  from {
-    transform: rotate(-6deg);
-  }
-  to {
-    transform: rotate(5deg);
-  }
-}
-@keyframes leap {
-  30% {
-    transform: translateY(-16px) rotate(-10deg);
-  }
-  63% {
-    transform: translateY(2px) rotate(5deg);
-  }
-  80% {
-    transform: translateY(-3px);
-  }
 }
 .text {
   padding: 8px var(--gutter) 0;
@@ -107,62 +84,46 @@
   border-top: 1px solid #d9ded7;
   padding-top: 5px;
 }
-.star {
-  animation: twinkle 3.5s alternate infinite ease-in-out;
+.dusk {
+  mix-blend-mode: multiply;
 }
-.boat {
-  transition: transform 1.35s cubic-bezier(0.35, 0, 0.23, 1);
+.dusk,
+.light {
+  transition: opacity 1.8s ease-in-out;
 }
-.bob {
-  animation: bob 3s ease-in-out infinite alternate;
+.glint {
+  animation: shimmer 2.8s ease-in-out infinite alternate;
 }
-.lit {
-  animation: light 1.6s both;
+.ripple {
+  animation: spread 1.7s ease-out both;
+  opacity: 0;
 }
-.rise {
-  animation: rise 4s both;
-}
-@keyframes twinkle {
+@keyframes shimmer {
   from {
-    opacity: 0.18;
+    opacity: 0.35;
+    transform: translateX(-1px);
   }
   to {
-    opacity: 0.96;
+    opacity: 0.95;
+    transform: translateX(1px);
   }
 }
-@keyframes bob {
+@keyframes spread {
   from {
-    transform: translateY(-1px) rotate(-3deg);
+    transform: scale(0.12);
+    opacity: 0.85;
   }
   to {
-    transform: translateY(1px) rotate(3deg);
-  }
-}
-@keyframes light {
-  0%,
-  32% {
-    opacity: 0.88;
-  }
-  65% {
-    transform: scale(1.18);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-@keyframes rise {
-  from {
+    transform: scale(1.6);
     opacity: 0;
-    transform: translateY(40px);
   }
-  35% {
-    opacity: 1;
+}
+@keyframes fade {
+  from {
+    opacity: 0.7;
   }
   to {
     opacity: 0;
-    transform: translateY(-80px);
   }
 }
 @keyframes appear {
@@ -202,6 +163,9 @@
   font-size: 12px;
 }
 @media (prefers-reduced-motion: reduce) {
+  .voyage .ripple {
+    animation: fade 1s both;
+  }
   .voyage * {
     animation: none;
     transition: none;
@@ -209,8 +173,11 @@
 }
 
 @media (max-height: 740px) {
-  .river {
+  .voyage .play,
+  .voyage .play:hover:not(:disabled) {
     max-width: 324px;
+  }
+  .river {
     margin-inline: auto;
     mask-image:
       linear-gradient(transparent, black 12%, black 85%, transparent),
