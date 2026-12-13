@@ -1,6 +1,7 @@
 FROM node:24-bookworm-slim AS build
 ENV NEXT_TELEMETRY_DISABLED=1 CI=true
-WORKDIR /app
+# Keep the build root distinct from the /app route during Next.js prerendering.
+WORKDIR /build
 RUN npm install -g pnpm@10.27.0 --no-audit --no-fund
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
@@ -13,8 +14,8 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 ZHIXING_DB=/data/zhixing.db ZHIXING_MODEL_MODE=env
 COPY --from=build /prod/ ./
-COPY --from=build /app/next.config.mjs ./
-COPY --from=build /app/.next ./.next
-COPY --from=build /app/public ./public
+COPY --from=build /build/next.config.mjs ./
+COPY --from=build /build/.next ./.next
+COPY --from=build /build/public ./public
 USER node
 CMD ["sh", "-ec", "case \"$ZHIXING_ORIGIN\" in https://?*) ;; *) echo 'Set ZHIXING_ORIGIN to an HTTPS origin' >&2; exit 1;; esac; exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3210"]
