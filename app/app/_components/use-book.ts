@@ -90,11 +90,15 @@ export function useBook() {
     function visible() {
       if (!document.hidden) void refresh();
     }
+    function restored(event: PageTransitionEvent) {
+      // A normal pageshow follows the initial refresh. Only recheck on history restore.
+      if (event.persisted) void refresh();
+    }
     void refresh();
     window.addEventListener("online", refresh);
     window.addEventListener("offline", disconnect);
     window.addEventListener("focus", refresh);
-    window.addEventListener("pageshow", refresh);
+    window.addEventListener("pageshow", restored);
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("zhixing-expired", lock);
     window.addEventListener("storage", stored);
@@ -103,7 +107,7 @@ export function useBook() {
       window.removeEventListener("online", refresh);
       window.removeEventListener("offline", disconnect);
       window.removeEventListener("focus", refresh);
-      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("pageshow", restored);
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("zhixing-expired", lock);
       window.removeEventListener("storage", stored);

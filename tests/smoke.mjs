@@ -78,7 +78,8 @@ try {
   const anon = { "Content-Type": "application/json", Origin: base };
   const authUrl = base + "/api/auth";
   const home = await fetch(base);
-  assert.doesNotMatch(await home.text(), /rel="manifest"/);
+  const desktopHtml = await home.text();
+  assert.doesNotMatch(desktopHtml, /rel="manifest"|voyage\.[\w-]+\.webp/);
   for (const path of [
     "/app",
     "/app/explore",
@@ -88,10 +89,28 @@ try {
   ]) {
     const mobile = await fetch(base + path);
     assert.equal(mobile.status, 200);
-    assert.match(
-      await mobile.text(),
-      /rel="manifest" href="\/mobile\/manifest.webmanifest"/,
-    );
+    const html = await mobile.text();
+    assert.match(html, /rel="manifest" href="\/mobile\/manifest.webmanifest"/);
+    assert.doesNotMatch(html, /\/mountain\.png/);
+    if (path === "/app") {
+      // Public artwork must be discoverable before JS and authentication.
+      assert.match(html, /aria-label="夜航"/);
+      const river = html.match(
+        /<image [^>]*href="(\/_next\/static\/media\/voyage\.[\w-]+\.webp)"/,
+      );
+      assert.ok(river, "expected fingerprinted mobile artwork");
+      const preload = html.match(
+        /<link [^>]*rel="preload"[^>]*as="image"[^>]*>/g,
+      );
+      assert.ok(preload?.some((link) => link.includes(river[1])));
+      const picture = await fetch(base + river[1]);
+      assert.equal(picture.status, 200);
+      assert.equal(picture.headers.get("content-type"), "image/webp");
+      assert.match(picture.headers.get("cache-control") || "", /immutable/);
+      assert.ok((await picture.arrayBuffer()).byteLength < 80 * 1024);
+    } else {
+      assert.doesNotMatch(html, /voyage\.[\w-]+\.webp/);
+    }
   }
   const manifest = await (
     await fetch(base + "/mobile/manifest.webmanifest")

@@ -211,24 +211,6 @@
   font-weight: 550;
 }
 
-/* Loading Splash */
-.loading {
-  min-height: 82dvh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  font: 600 28px/1 var(--serif);
-  letter-spacing: 0.22em;
-  color: var(--ink-1);
-}
-.loading span {
-  color: var(--ink-3);
-  font: 400 12px/1 var(--digits);
-  letter-spacing: 0.24em;
-}
-
 /* Layout Primitives */
 .phone .split,
 .head {

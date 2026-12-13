@@ -31,7 +31,7 @@ import {
 import { dailyPlan } from "../../../lib/daily";
 import { dailyFocus } from "../../../lib/coach";
 import { kinds, type Capture } from "../../../lib/pocket";
-import type { Note } from "../../../lib/state";
+import type { Note, State } from "../../../lib/state";
 import { useBook, type Book } from "./use-book";
 import { GrowthCoach, type GrowthView } from "./coach";
 import { Emblem } from "./emblem";
@@ -295,6 +295,37 @@ function CapturePage({
   );
 }
 
+function greeting(clock: Date) {
+  const hour = clock.getHours();
+  if (hour < 6) return "夜深了";
+  if (hour < 11) return "早上好";
+  if (hour < 14) return "中午好";
+  if (hour < 18) return "下午好";
+  return "晚上好";
+}
+
+function readingFor(
+  s: State,
+  clock: Date,
+  guestPace: number | null,
+  rotation: number,
+) {
+  const plan = dailyPlan(s, clock);
+  const pace = guestPace ?? plan.pace;
+  const selected = articles.filter((a) =>
+    pace === 0
+      ? [2, 3].includes(a.img) || a.tag === "世界探索"
+      : pace === 1 || ["酒店商业", "AI 前沿", "社会经济"].includes(a.tag),
+  );
+  const index = Math.floor(Date.parse(plan.day) / 86400000) + rotation;
+  return {
+    ...plan,
+    pace,
+    verse: verses[clock.getDay()],
+    pick: selected[index % selected.length],
+  };
+}
+
 export function Pocket() {
   const path = usePathname();
   const tab = Math.max(
@@ -304,6 +335,7 @@ export function Pocket() {
   const book = useBook();
   const { auth, state: s, mutate } = book;
   const ready = auth.mode === "ready";
+  const checking = auth.mode === "loading";
   const [clock, tick] = useState<Date | null>(null);
   const [draft, set] = useState(blank);
   const [story, read] = useState<Article | null>(null);
@@ -314,8 +346,11 @@ export function Pocket() {
   const [guestPace, choose] = useState<number | null>(null);
   const [depth, setDepth] = useState(12);
   const focus = useMemo(
-    () => clock && dailyFocus(s.notes, clock),
-    [s.notes, clock],
+    () =>
+      ready && clock && (tab === 3 || (tab === 0 && reading))
+        ? dailyFocus(s.notes, clock)
+        : null,
+    [ready, clock, tab, reading, s.notes],
   );
   useEffect(() => {
     tick(new Date());
@@ -366,36 +401,11 @@ export function Pocket() {
     if (ready && !s.read.includes(a.title))
       void mutate({ action: "read", title: a.title, value: true });
   }
-  if (!clock || !focus || auth.mode === "loading")
-    return (
-      <div className={css.loading}>
-        知行<span>随身书房</span>
-      </div>
-    );
-  const today = dailyPlan(s, clock);
-  const hour = clock.getHours();
-  const greeting =
-    hour < 6
-      ? "夜深了"
-      : hour < 11
-        ? "早上好"
-        : hour < 14
-          ? "中午好"
-          : hour < 18
-            ? "下午好"
-            : "晚上好";
-  const pace = ready ? today.pace : (guestPace ?? today.pace);
-  const verse = verses[clock.getDay()];
-  const selected = articles.filter((a) =>
-    pace === 0
-      ? [2, 3].includes(a.img) || a.tag === "世界探索"
-      : pace === 1 || ["酒店商业", "AI 前沿", "社会经济"].includes(a.tag),
-  );
-  const pick =
-    selected[
-      (Math.floor(Date.parse(today.day) / 86400000) + rotation) %
-        selected.length
-    ];
+  const day = clock?.toLocaleDateString("sv-SE");
+  const today =
+    reading && tab === 0 && clock
+      ? readingFor(s, clock, ready ? null : guestPace, rotation)
+      : null;
   const starred = story && s.stars.includes(story.title);
   const visible = s.notes.filter((n) => filter === "全部" || n.kind === filter);
   const storyNotes = story
@@ -465,11 +475,12 @@ export function Pocket() {
                   知行
                 </h1>
                 <button className={css.heroPill} onClick={() => go(4)}>
-                  {ready ? "我的书房" : "登录书房"} <ChevronRight size={14} />
+                  {checking ? "书房" : ready ? "我的书房" : "登录书房"}{" "}
+                  <ChevronRight size={14} />
                 </button>
               </div>
               <div className={css.todayLine}>
-                <JournalDate clock={clock} />
+                {clock ? <JournalDate clock={clock} /> : <span />}
                 <div className={css.modes} role="group" aria-label="今日内容">
                   <button
                     aria-pressed={!reading}
@@ -519,14 +530,14 @@ export function Pocket() {
                   }
                 >
                   <span className={css.salutation}>
-                    {greeting}
+                    {clock && greeting(clock)}
                     {ready && s.name ? "，" + s.name : ""}
                   </span>
                   <div hidden={reading}>
-                    <Voyage key={today.day} day={today.day} open={open} />
+                    <Voyage day={day} open={open} />
                   </div>
                 </div>
-                {reading && (
+                {today && (
                   <>
                     <div className={css.paces}>
                       {paces.map((p, i) => {
@@ -534,8 +545,8 @@ export function Pocket() {
                         return (
                           <button
                             key={p}
-                            disabled={book.busy}
-                            aria-pressed={pace === i}
+                            disabled={checking || book.busy}
+                            aria-pressed={today.pace === i}
                             onClick={() => {
                               rotate(0);
                               if (ready)
@@ -563,28 +574,33 @@ export function Pocket() {
                         换一篇
                       </button>
                     </div>
-                    <button className={css.feature} onClick={() => open(pick)}>
+                    <button
+                      className={css.feature}
+                      onClick={() => open(today.pick)}
+                    >
                       <span className={css.featureBody}>
                         <span className={css.featureMeta}>
-                          <span className={css.tagBadge}>{pick.tag}</span>
+                          <span className={css.tagBadge}>{today.pick.tag}</span>
                           <span>
                             {Math.max(
                               1,
-                              Math.ceil(pick.body.join("").length / 240),
+                              Math.ceil(today.pick.body.join("").length / 240),
                             )}{" "}
                             min
                           </span>
                         </span>
-                        <strong>{pick.title}</strong>
-                        <span className={css.featureDesc}>{pick.desc}</span>
+                        <strong>{today.pick.title}</strong>
+                        <span className={css.featureDesc}>
+                          {today.pick.desc}
+                        </span>
                       </span>
-                      <Emblem img={pick.img} size="feature" />
+                      <Emblem img={today.pick.img} size="feature" />
                     </button>
                     <div className={css.verseBox}>
-                      <p>{verse[0].replace("，", "，\n")}</p>
-                      <small>— {verse[1]}</small>
+                      <p>{today.verse[0].replace("，", "，\n")}</p>
+                      <small>— {today.verse[1]}</small>
                     </div>
-                    {ready && pace === 2 && focus.active && (
+                    {ready && today.pace === 2 && focus?.active && (
                       <button className={css.prompt} onClick={() => go(3)}>
                         <span className={css.promptIcon} aria-hidden="true">
                           <Leaf size={18} />
@@ -600,7 +616,7 @@ export function Pocket() {
                         <ChevronRight size={16} className={css.storyArrow} />
                       </button>
                     )}
-                    {ready && pace > 0 && (
+                    {ready && today.pace > 0 && (
                       <details className={css.card}>
                         <summary>
                           今日研习 ·{" "}
@@ -629,7 +645,7 @@ export function Pocket() {
                         </div>
                         <h2>{today.title}</h2>
                         <p>{courses[today.course][2 + today.lesson * 2]}</p>
-                        {pace === 2 && (
+                        {today.pace === 2 && (
                           <div className={css.quote}>
                             再换一个情境试试。两次结果有什么差别？
                           </div>
@@ -675,7 +691,7 @@ export function Pocket() {
                         </button>
                       ) : (
                         <button className={css.link} onClick={() => go(2)}>
-                          {ready ? "随手记" : "登录书房"}{" "}
+                          {ready || checking ? "随手记" : "登录书房"}{" "}
                           <ChevronRight size={14} />
                         </button>
                       )}
@@ -685,7 +701,14 @@ export function Pocket() {
               </div>
             )}
             {tab === 1 && <Explore {...{ open, book }} />}
-            {(tab === 2 || tab === 3) && !ready && <Login book={book} />}
+            {tab >= 2 && checking && (
+              <p className={css.muted} role="status">
+                正在连接书房…
+              </p>
+            )}
+            {(tab === 2 || tab === 3) && !checking && !ready && (
+              <Login book={book} />
+            )}
             {ready && tab === 2 && (
               <CapturePage
                 book={book}
@@ -704,7 +727,7 @@ export function Pocket() {
                 }}
               />
             )}
-            {ready && tab === 3 && (
+            {ready && tab === 3 && clock && focus && (
               <GrowthCoach
                 {...{ book, clock, open, record, focus }}
                 view={growth}
@@ -754,7 +777,7 @@ export function Pocket() {
                 </div>
               </GrowthCoach>
             )}
-            {tab === 4 && <Profile book={book} />}
+            {tab === 4 && !checking && <Profile book={book} />}
           </div>
         </div>
       )}

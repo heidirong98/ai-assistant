@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { preload } from "react-dom";
 import { ArrowRight, BookOpen, RotateCcw } from "lucide-react";
 import { articles, type Article } from "../../../lib/content";
+import landscape from "../../../public/mobile/voyage.webp";
 import ui from "./voyage.module.css";
 
 const scenes = [
@@ -103,6 +105,7 @@ const scenes = [
 ];
 
 function River({ step }: { step: number }) {
+  preload(landscape.src, { as: "image" });
   const [ripple, setRipple] = useState({ x: 108, y: 137, id: 0 });
   return (
     <button
@@ -138,7 +141,7 @@ function River({ step }: { step: number }) {
             <stop offset="1" stopColor="#f39259" stopOpacity="0" />
           </radialGradient>
         </defs>
-        <image href="/mountain.png" x="-145" width="516" height="172" />
+        <image href={landscape.src} x="-145" width="516" height="172" />
         <g className={ui.dusk} opacity={[0, 0.22, 0.5, 0.82][step]}>
           <rect width="360" height="172" fill="url(#dusk)" />
         </g>
@@ -187,18 +190,28 @@ export function Voyage({
   day,
   open,
 }: {
-  day: string;
+  day: string | undefined;
   open: (a: Article) => void;
 }) {
   const key = "zhixing-voyage-v1";
-  const [progress, set] = useState(() => {
+  const [trip, setTrip] = useState(() => {
+    if (typeof window === "undefined") return null;
     try {
       const [date, value] = sessionStorage.getItem(key)?.split("/") ?? [];
-      if (date === day && /^[01]{0,3}$/.test(value)) return value;
+      if (date && /^[01]{0,3}$/.test(value)) return { date, value };
     } catch {}
-    return "";
+    return null;
   });
-  const [show, setShow] = useState(!!progress);
+  const [showReply, setShow] = useState(true);
+  // Keep the preloaded river mounted as the device date becomes available.
+  if (!day)
+    return (
+      <section className={ui.voyage} aria-label="夜航" aria-busy="true">
+        <River step={0} />
+      </section>
+    );
+  const progress = trip?.date === day ? trip.value : "";
+  const show = !!progress && showReply;
   const stage = progress.length - (show ? 1 : 0);
   const station = (index: number) =>
     scenes[
@@ -206,13 +219,13 @@ export function Voyage({
     ];
   const scene = station(stage);
   const finished = progress.length === 3;
-  function update(value: string) {
-    set(value);
+  const update = (value: string) => {
+    setTrip({ date: day, value });
     setShow(!!value);
     try {
       sessionStorage.setItem(key, day + "/" + value);
     } catch {}
-  }
+  };
   return (
     <section className={ui.voyage} aria-label="夜航">
       <River step={progress.length} />
