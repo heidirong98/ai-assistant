@@ -5,8 +5,9 @@ import { beijingDay } from "./reflections.mjs";
 export const practices = [
   {
     label: "沟通节奏",
+    heading: "今天，试着慢半拍。",
     match: /着急|催促|催进度|想催|紧张|焦虑|沟通|节奏|同步时间|截止|ddl/i,
-    title: "这次沟通，谁在等哪一步？",
+    title: "这次沟通晚一点，会耽误哪一步？",
     action:
       "先确认哪一步真会耽误交付。若还没到约定时间，试着只问一句「哪里需要我帮忙？我们几点再碰一下？」",
     example: "如果先约好同步时间，少问一次进度，会影响交付吗？",
@@ -15,6 +16,7 @@ export const practices = [
   },
   {
     label: "商业判断",
+    heading: "多想一步，算清增量。",
     match: /营收|利润|转化率|收益|成本|补贴|增量|定价|折扣|商业|roi/i,
     title: "哪些结果原本就会发生？",
     action:
@@ -25,6 +27,7 @@ export const practices = [
   },
   {
     label: "产品验证",
+    heading: "去看看真实的使用过程。",
     match: /指标|产品|业务|预警|订单|用户|功能|使用|酒店|需求|商家|上线/,
     title: "上线以后，谁改变了做法？",
     action:
@@ -35,6 +38,7 @@ export const practices = [
   },
   {
     label: "技术验证",
+    heading: "给反例留个位置。",
     match:
       /代码|\bAI\b|技术|模型|检索|评测|agent|故障|接口|性能|延迟|数据质量|排查/i,
     title: "怎样让这个判断经得起反例？",
@@ -46,6 +50,7 @@ export const practices = [
   },
   {
     label: "阅读表达",
+    heading: "合上书，写几句。",
     match: /诗|写作|阅读|散文|宋词|历史|日语|表达|措辞/,
     title: "哪一句是你自己的理解？",
     action:
@@ -56,6 +61,7 @@ export const practices = [
   },
   {
     label: "独立判断",
+    heading: "先写下自己的看法。",
     match: /.*/,
     title: "什么证据会让你改变想法？",
     action:
@@ -86,7 +92,7 @@ function eligible(n: Note) {
   );
 }
 export function coaching(notes: Note[]) {
-  const reviewed = linkedReviews(notes);
+  const reviewed = linkedReviews(notes.filter((n) => !n.public));
   return notes
     .filter(
       (n) =>
@@ -96,6 +102,44 @@ export function coaching(notes: Note[]) {
         !reviewed.has(n.id),
     )
     .map((n) => suggestion(n, practiceFor(n)));
+}
+
+// Both tabs show the same thread. A completed review rests until tomorrow.
+export function dailyFocus(notes: Note[], now: Date) {
+  const today = beijingDay(now);
+  const prompts = coaching(notes);
+  const openIds = new Set(prompts.map((p) => p.note.id));
+  const originals = new Set(notes.filter(eligible).map((n) => n.id));
+  const completed = notes
+    .filter(
+      (n) =>
+        !n.public &&
+        n.kind === "复盘" &&
+        n.followUpId &&
+        originals.has(n.followUpId) &&
+        n.body.trim() &&
+        beijingDay(new Date(n.createdAt ?? n.time)) === today,
+    )
+    .sort((a, b) => (b.createdAt ?? b.time) - (a.createdAt ?? a.time))[0];
+  if (completed) return { prompts, openIds, active: undefined, completed };
+
+  let active = prompts.find((item) => item.note.hypothesis?.trim());
+  if (!active) {
+    let latest = "";
+    for (const item of prompts) {
+      const day = dayOf(item.note);
+      if (
+        day > latest ||
+        (day === latest &&
+          item.note.signal === "困境" &&
+          active?.note.signal !== "困境")
+      ) {
+        active = item;
+        latest = day;
+      }
+    }
+  }
+  return { prompts, openIds, active, completed };
 }
 
 export function suggestion(note: Note, practice: (typeof practices)[number]) {
@@ -131,7 +175,7 @@ export function historyFor(
   const start = new Date(Date.parse(today) - 13 * 86400000)
     .toISOString()
     .slice(0, 10);
-  const reviewed = linkedReviews(notes);
+  const reviewed = linkedReviews(notes.filter((n) => !n.public));
   const related = notes.filter(
     (n) => eligible(n) && practiceFor(n) === current.practice,
   );

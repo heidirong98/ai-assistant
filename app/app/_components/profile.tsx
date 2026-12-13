@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Bell, LogOut, Share, Smartphone } from "lucide-react";
+import {
+  ArrowUpRight,
+  Bell,
+  LogOut,
+  Share,
+  Smartphone,
+  Monitor,
+} from "lucide-react";
 import { Credentials, submit } from "../../access";
 import { privateFetch } from "../../session";
 import { post, type Book } from "./use-book";
@@ -110,11 +117,11 @@ function Reminders({ book }: { book: Book }) {
     }
   }
   return (
-    <section className={css.card}>
-      <h2>
-        <Bell size={19} />
-        成长提醒
-      </h2>
+    <details className={css.card}>
+      <summary>
+        <Bell size={18} />
+        成长提醒{status?.at && " · " + status.at}
+      </summary>
       <p className={css.muted}>
         {hint ||
           "每天一次（北京时间）。锁屏只显示通用提示，点开后再看自己的思考。退出或登录过期后停止。"}
@@ -145,7 +152,7 @@ function Reminders({ book }: { book: Book }) {
           关闭 {status.at} 提醒
         </button>
       )}
-    </section>
+    </details>
   );
 }
 function Pair({ book }: { book: Book }) {
@@ -168,7 +175,10 @@ function Pair({ book }: { book: Book }) {
   }
   return (
     <details className={css.card}>
-      <summary>Mac 自选摘要 · {book.paired ? "已配对" : "未配对"}</summary>
+      <summary>
+        <Monitor size={18} />
+        Mac 自选摘要 · {book.paired ? "已配对" : "未配对"}
+      </summary>
       <p className={css.muted}>
         可在 Mac 选择一个文件或专用目录。同步脚本只发送带 [知行]
         标记的行，令牌只能追加私密记录。请勿分享令牌。
@@ -203,7 +213,7 @@ export function Profile({ book }: { book: Book }) {
       {ready ? (
         <section className={css.identity}>
           <small>私人书房</small>
-          <h1>{state.name}</h1>
+          <h2>{state.name}</h2>
           <p>
             {state.notes.length} 条思考　{state.read.length} 篇阅读　
             {state.done.length} 次练习
@@ -212,16 +222,16 @@ export function Profile({ book }: { book: Book }) {
       ) : (
         <Login book={book} />
       )}
-      <section className={css.card}>
-        <h2>
-          <Smartphone size={19} />
+      <details className={css.card}>
+        <summary>
+          <Smartphone size={18} />
           添加到 iPhone
-        </h2>
+        </summary>
         <p className={css.muted}>
           在 Safari 打开本页，轻点分享 <Share size={15} />
           ，选择「添加到主屏幕」，从主屏幕进入随身书房。
         </p>
-      </section>
+      </details>
       {ready && (
         <>
           <Reminders book={book} />

@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   ChevronRight,
   BookOpen,
-  Leaf,
+  ArrowLeft,
+  RefreshCw,
+  ChevronDown,
   FilePlus2,
   Feather,
   Sparkles,
@@ -12,13 +14,13 @@ import {
   PenLine,
 } from "lucide-react";
 import {
-  coaching,
+  type dailyFocus,
   historyFor,
   practices,
   suggestion,
   dayOf,
 } from "../../../lib/coach";
-import { linkedReviews, type Note } from "../../../lib/state";
+import { linkedReviews } from "../../../lib/state";
 import type { Article } from "../../../lib/content";
 import { beijingDay, signals } from "../../../lib/reflections.mjs";
 import type { ModelInfo } from "../../../lib/model";
@@ -124,7 +126,7 @@ function AskModel({ item, close }: { item: Item; close: () => void }) {
         </>
       ) : model ? (
         <p>
-          当前没有启用模型。可在网页版「设置」查看模型接入，仍可用下方练习。
+          当前没有启用模型。可在网页版「设置」查看模型接入，仍可使用本地练习。
         </p>
       ) : (
         !error && <small>正在读取模型设置…</small>
@@ -135,23 +137,33 @@ function AskModel({ item, close }: { item: Item; close: () => void }) {
 }
 
 function Evidence({ text }: { text: string }) {
-  return text.length > 72 ? (
-    <details>
-      <summary>{text.slice(0, 72)}…</summary>
-      <p>{text}</p>
-    </details>
-  ) : (
-    <p>{text}</p>
+  const [expanded, setExpanded] = useState(false);
+  const long = text.length > 82;
+  return (
+    <p>
+      {long && !expanded ? text.slice(0, 82) + "…" : text}
+      {long && (
+        <button
+          className={ui.expand}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "收起" : "展开"}
+        </button>
+      )}
+    </p>
   );
 }
 
 function Practice({
+  archive,
   item,
   book,
   open,
   record,
   clock,
 }: {
+  archive: () => void;
   item: Item;
   book: Book;
   open: (a: Article) => void;
@@ -160,6 +172,11 @@ function Practice({
 }) {
   const { note } = item;
   const [lens, pick] = useState(item.practice);
+  const [more, setMore] = useState(false);
+  const links = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (more) links.current?.scrollIntoView({ block: "start" });
+  }, [more]);
   const [ask, toggle] = useState(false);
   const [plan, setPlan] = useState<{ value: string; rev: number } | null>(
     () => book.plans.current.get(note.id) ?? null,
@@ -169,15 +186,14 @@ function Practice({
     else book.plans.current.delete(note.id);
     setPlan(next);
   }
-  const guide = suggestion(note, lens);
-  const { days, experience, recent } = historyFor(
-    book.state.notes,
-    guide,
-    clock,
+  const guide = useMemo(() => suggestion(note, lens), [note, lens]);
+  const { days, experience, recent } = useMemo(
+    () => historyFor(book.state.notes, guide, clock),
+    [book.state.notes, guide, clock],
   );
   const positive = note.signal === "做得好";
   const saved = note.hypothesis?.trim();
-  const label = positive ? "复用方法" : "验证思路";
+  const label = positive ? "复用方法" : "判断";
   function start() {
     edit({ value: saved ?? "", rev: book.state.rev });
   }
@@ -195,13 +211,94 @@ function Practice({
     record("复盘", "回看 · " + lens.label, note.id, guide.review);
   }
   return (
-    <section className={ui.coach}>
-      <div className={ui.scene}>
-        <div className={css.split}>
-          <span className={ui.eyebrow}>
-            <Leaf size={16} />
-            成长教练
-          </span>
+    <section>
+      <h2 className={ui.heading}>
+        {saved
+          ? "回看当时的" + label + "。"
+          : positive
+            ? "这一步，值得留下。"
+            : lens.heading}
+      </h2>
+      <div className={ui.origin}>
+        <small>
+          {date(note.time)} · {note.signal || note.kind}
+        </small>
+        <Evidence text={note.body} />
+      </div>
+      {(saved || experience) && (
+        <div className={ui.past}>
+          <small>
+            {saved
+              ? "当时写下的" + label
+              : date(experience.time) + " · 你曾写下"}
+          </small>
+          <Evidence
+            key={saved || experience.note.id}
+            text={saved || experience.body}
+          />
+        </div>
+      )}
+      <h3 className={ui.question}>{saved ? guide.review : guide.title}</h3>
+      {plan ? (
+        <div className={ui.editor}>
+          <label>
+            {label}
+            <textarea
+              autoFocus
+              aria-label={label}
+              rows={4}
+              maxLength={4000}
+              placeholder={guide.example}
+              disabled={book.busy}
+              value={plan.value}
+              onChange={(e) => edit({ ...plan, value: e.target.value })}
+            />
+          </label>
+          {plan.rev !== book.state.rev && (
+            <small>书房已有更新。请复制文字后取消，核对原记录再编辑。</small>
+          )}
+          <div className={css.split}>
+            <button
+              className={css.link}
+              disabled={book.busy}
+              onClick={() => edit(null)}
+            >
+              取消
+            </button>
+            <button
+              className={css.primary}
+              disabled={
+                book.busy || !plan.value.trim() || plan.rev !== book.state.rev
+              }
+              onClick={save}
+            >
+              保存{label}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          className={css.primary + " " + ui.full}
+          onClick={saved ? review : start}
+        >
+          <PenLine size={17} />
+          {saved ? "写下复盘" : positive ? "写下复用方法" : "写下我的判断"}
+        </button>
+      )}
+      <div className={ui.links} ref={links}>
+        <button
+          className={css.link}
+          aria-expanded={more}
+          onClick={() => setMore(!more)}
+        >
+          更多练习 <ChevronDown size={15} />
+        </button>
+        <button className={css.link} onClick={archive}>
+          查看其他思考 <ArrowRight size={16} />
+        </button>
+      </div>
+      <div hidden={!more}>
+        <div className={ui.tools}>
           <CoachPicker
             variant="lens"
             name="切换练习视角"
@@ -213,27 +310,19 @@ function Practice({
               pick(practices.find((p) => p.label === value)!)
             }
           />
+
+          <button
+            className={css.link}
+            disabled={!!plan}
+            onClick={saved ? start : review}
+          >
+            {saved ? "修改" + label : "直接复盘"} <ArrowRight size={15} />
+          </button>
         </div>
-        <h2>{saved ? guide.review : guide.title}</h2>
-      </div>
-      <div className={ui.body}>
-        <div className={ui.quote}>
-          <small>
-            {date(note.time)}　·　{note.signal || note.kind}
-          </small>
-          <Evidence text={note.body} />
-        </div>
-        {saved ? (
-          <>
-            <b>当时写下的{label}</b>
-            <Evidence text={saved} />
-          </>
-        ) : (
-          <p>{guide.action}</p>
-        )}
-        {experience && (
+        <p className={css.muted}>{guide.action}</p>
+        {saved && experience && (
           <div className={ui.past}>
-            <small>{date(experience.time)}　·　你曾经写下</small>
+            <small>{date(experience.time)} · 你曾写下</small>
             <Evidence text={experience.body} />
           </div>
         )}
@@ -249,54 +338,6 @@ function Practice({
               </p>
             ))}
           </details>
-        )}
-        {plan ? (
-          <div className={ui.inset}>
-            <label>
-              {label}
-              <textarea
-                aria-label={label}
-                rows={4}
-                maxLength={4000}
-                placeholder={guide.example}
-                disabled={book.busy}
-                value={plan.value}
-                onChange={(e) => edit({ ...plan, value: e.target.value })}
-              />
-            </label>
-            {plan.rev !== book.state.rev && (
-              <small>书房已有更新。请复制文字后取消，核对原记录再编辑。</small>
-            )}
-            <div className={css.split}>
-              <button
-                className={css.link}
-                disabled={book.busy}
-                onClick={() => edit(null)}
-              >
-                取消
-              </button>
-              <button
-                className={css.primary}
-                disabled={
-                  book.busy || !plan.value.trim() || plan.rev !== book.state.rev
-                }
-                onClick={save}
-              >
-                保存{label}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className={ui.actions}>
-            <button className={css.primary} onClick={saved ? review : start}>
-              <PenLine size={16} />
-              {saved ? "写下复盘" : "写下" + label}
-            </button>
-            <button className={css.link} onClick={saved ? start : review}>
-              {saved ? "修改思路" : "直接复盘"}
-              <ArrowRight size={15} />
-            </button>
-          </div>
         )}
         <div className={ui.tools}>
           <button
@@ -317,81 +358,61 @@ function Practice({
           </button>
         </div>
         {ask && <AskModel item={guide} close={() => toggle(false)} />}
+
+        <small className={ui.tip}>
+          视角由本机根据记录匹配。AI 只在确认后接收预览文字。
+        </small>
       </div>
     </section>
   );
 }
 
-export function GrowthCoach({
-  book,
-  clock,
-  open,
-  record,
-}: {
+export type GrowthView = {
+  id?: string;
+  archive?: boolean;
+  day?: string;
+  importing?: boolean;
+};
+type CoachProps = {
   book: Book;
   clock: Date;
   open: (a: Article) => void;
   record: RecordNote;
-}) {
+  focus: ReturnType<typeof dailyFocus>;
+  view: GrowthView;
+  change: (view: GrowthView) => void;
+  children: ReactNode;
+};
+
+function Archive({ book, focus, clock, view, change, children }: CoachProps) {
   const { notes } = book.state;
-  const prompts = coaching(notes);
-  const [importing, setImport] = useState(false);
-  const [choice, select] = useState("");
-  const [day, setDay] = useState("");
-  const reviews = linkedReviews(notes);
-  const imported = notes.filter((n) => n.signal);
+  const { prompts } = focus;
+  const reviews = linkedReviews(notes.filter((n) => !n.public));
+  const imported = notes.filter((n) => n.signal && !n.public);
   const days = [...new Set(imported.map(dayOf))].sort().reverse();
-  const current = days.includes(day) ? day : days[0];
+  const current = view.day && days.includes(view.day) ? view.day : days[0];
   const today = imported.filter((n) => dayOf(n) === current);
-  const firstForDay =
-    prompts.find(
-      (p) => p.note.signal === "困境" && dayOf(p.note) === current,
-    ) ?? prompts.find((p) => p.note.signal && dayOf(p.note) === current);
-  const active =
-    prompts.find((p) => p.note.id === choice) ??
-    (day || prompts[0]?.note.signal ? firstForDay : prompts[0]);
-  const ids = new Set(prompts.map((p) => p.note.id));
-  function changeDay(d: string) {
-    setDay(d);
-    select("");
+  const active = prompts.find((p) => p.note.id === view.id) ?? focus.active;
+  function changeDay(day: string) {
+    change({ ...view, day });
   }
-  if (importing)
-    return (
-      <ImportReflections
-        book={book}
-        close={(d) => {
-          setImport(false);
-          if (d) changeDay(d);
-          window.scrollTo(0, 0);
-        }}
-      />
-    );
   return (
-    <>
-      <div className={ui.top}>
-        <button className={css.link} onClick={() => setImport(true)}>
-          <FilePlus2 size={17} />
-          导入日总结
+    <div className={css.stack}>
+      <div className={css.split}>
+        <button
+          className={css.link}
+          onClick={() => change({ ...view, archive: false })}
+        >
+          <ArrowLeft size={16} />
+          返回成长
         </button>
-        {(prompts.length > 1 || (!active && prompts.length === 1)) && (
-          <CoachPicker
-            variant="record"
-            name="选择教练记录"
-            title="换一条"
-            value={active?.note.id ?? ""}
-            options={prompts.map(({ note }) => ({
-              value: note.id,
-              label:
-                note.body.slice(0, 32) + (note.body.length > 32 ? "…" : ""),
-              detail: date(note.time) + " · " + (note.signal || note.kind),
-            }))}
-            onChange={(value) => {
-              const note = prompts.find((p) => p.note.id === value)?.note;
-              if (note?.signal) setDay(dayOf(note));
-              select(value);
-            }}
-          />
-        )}
+        <button
+          className={ui.icon}
+          aria-label="刷新书房"
+          onClick={book.refresh}
+        >
+          <RefreshCw size={17} />
+        </button>
       </div>
       {today.length > 0 && (
         <div className={ui.daily}>
@@ -413,12 +434,12 @@ export function GrowthCoach({
             today
               .filter((n) => n.signal === s)
               .map((n) =>
-                ids.has(n.id) ? (
+                focus.openIds.has(n.id) ? (
                   <button
                     className={ui.signal}
                     key={n.id}
                     aria-pressed={active?.note.id === n.id}
-                    onClick={() => select(n.id)}
+                    onClick={() => change({ id: n.id, day: current })}
                   >
                     <span>{s}</span>
                     <span>{n.body}</span>
@@ -439,46 +460,117 @@ export function GrowthCoach({
           )}
         </div>
       )}
-      {active ? (
-        <>
-          <Practice
-            key={active.note.id}
-            item={active}
-            {...{ book, clock, open, record }}
+
+      <div className={css.split}>
+        <h2>我的思考</h2>
+        {(prompts.length > 1 || (!active && prompts.length === 1)) && (
+          <CoachPicker
+            variant="record"
+            name="选择教练记录"
+            title="换一条"
+            value={active?.note.id ?? ""}
+            options={prompts.map(({ note }) => ({
+              value: note.id,
+              label:
+                note.body.slice(0, 32) + (note.body.length > 32 ? "…" : ""),
+              detail: date(note.time) + " · " + (note.signal || note.kind),
+            }))}
+            onChange={(value) => {
+              const note = prompts.find((p) => p.note.id === value)?.note;
+              if (note)
+                change({
+                  id: note.id,
+                  day: note.signal ? dayOf(note) : current,
+                });
+            }}
           />
-          <small className={ui.tip}>
-            视角按记录在本机匹配，可手动调整。AI 只在确认后接收预览文字。
-          </small>
-        </>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function GrowthCoach(props: CoachProps) {
+  const { book, clock, open, record, focus, view, change } = props;
+  const { completed, prompts } = focus;
+  const active = prompts.find((p) => p.note.id === view.id) ?? focus.active;
+  function archive() {
+    change({ ...view, archive: true });
+  }
+  if (view.importing)
+    return (
+      <ImportReflections
+        book={book}
+        close={(d) =>
+          change(d ? { archive: true, day: d } : { ...view, importing: false })
+        }
+      />
+    );
+  if (view.archive) return <Archive {...props} />;
+  return (
+    <div className={ui.journal}>
+      <div className={css.split}>
+        <h1>
+          成长<span className={css.seal}>知行</span>
+        </h1>
+        <button
+          className={css.link}
+          onClick={() => change({ ...view, importing: true })}
+        >
+          <FilePlus2 size={17} />
+          导入日总结
+        </button>
+      </div>
+      <div className={ui.date}>
+        {date(clock.getTime())} ·{" "}
+        {clock.toLocaleDateString("zh-CN", {
+          timeZone: "Asia/Shanghai",
+          weekday: "long",
+        })}
+      </div>
+      {active ? (
+        <Practice
+          key={active.note.id}
+          item={active}
+          {...{ book, clock, open, record, archive }}
+        />
       ) : (
-        <section className={ui.coach}>
-          <div className={ui.scene}>
-            <span className={ui.eyebrow}>
-              <Leaf size={16} />
-              成长教练
-            </span>
-            <h2>
-              {notes.length
-                ? "留一点时间，看看变化。"
-                : "今天，哪件事值得再想想？"}
-            </h2>
-          </div>
-          <div className={ui.body}>
-            <p>
-              写下一次卡住的瞬间，或导入一天的回顾。做得好的事，也值得留下来。
-            </p>
-            <div className={ui.actions}>
-              <button className={css.primary} onClick={() => record("问题")}>
+        <section>
+          <h2 className={ui.heading}>
+            {completed ? "今天，先到这里。" : "今天，有什么想法？"}
+          </h2>
+          {completed ? (
+            <div className={ui.past}>
+              <small>今天的复盘</small>
+              <Evidence text={completed.body} />
+            </div>
+          ) : (
+            <>
+              <p className={ui.intro}>
+                记下一件卡住你的事，或是一次做得不错的尝试。也可以从飞象导入今天的记录。
+              </p>
+              <button
+                className={css.primary + " " + ui.full}
+                onClick={() => record("问题")}
+              >
                 <Feather size={16} />
                 记一个问题
               </button>
+            </>
+          )}
+          <div className={ui.links}>
+            {!completed && (
               <button className={css.link} onClick={() => record("节奏")}>
                 记一次沟通
               </button>
-            </div>
+            )}
+            <button className={css.link} onClick={archive}>
+              查看其他思考 <ArrowRight size={16} />
+            </button>
           </div>
         </section>
       )}
-    </>
+    </div>
   );
 }

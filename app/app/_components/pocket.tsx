@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   ArrowRight,
@@ -29,10 +29,11 @@ import {
   type Article,
 } from "../../../lib/content";
 import { dailyPlan } from "../../../lib/daily";
-import { coaching, kinds, type Capture } from "../../../lib/pocket";
+import { dailyFocus } from "../../../lib/coach";
+import { kinds, type Capture } from "../../../lib/pocket";
 import type { Note } from "../../../lib/state";
 import { useBook, type Book } from "./use-book";
-import { GrowthCoach } from "./coach";
+import { GrowthCoach, type GrowthView } from "./coach";
 import { Voice } from "./voice";
 import { Login, Profile } from "./profile";
 import css from "../mobile.module.css";
@@ -63,10 +64,10 @@ function Thumb({ img }: { img: number }) {
   return (
     <span
       aria-hidden
-      className={css.thumb}
+      className={img === 3 ? css.thumb + " " + css.bamboo : css.thumb}
       style={
         img === 3
-          ? { background: "url(/mountain.png) 86% 54% / cover" }
+          ? undefined
           : { backgroundPosition: [0, 50, 100][img] + "% 50%" }
       }
     />
@@ -161,7 +162,7 @@ function CapturePage({
   draft: typeof blank;
   set: (draft: typeof blank) => void;
   book: Book;
-  finish: () => void;
+  finish: (note: Capture) => void;
 }) {
   const sending = useRef(false);
   const [listening, listen] = useState(false);
@@ -183,7 +184,7 @@ function CapturePage({
     try {
       if (await book.capture(note)) {
         set(blank);
-        finish();
+        finish(note);
       }
     } finally {
       sending.current = false;
@@ -310,10 +311,15 @@ export function Pocket() {
   const [clock, tick] = useState<Date | null>(null);
   const [draft, set] = useState(blank);
   const [story, read] = useState<Article | null>(null);
+  const [growth, setGrowth] = useState<GrowthView>({});
   const [filter, filterBy] = useState("全部");
   const [rotation, rotate] = useState(0);
   const [guestPace, choose] = useState<number | null>(null);
   const [depth, setDepth] = useState(12);
+  const focus = useMemo(
+    () => clock && dailyFocus(s.notes, clock),
+    [s.notes, clock],
+  );
   useEffect(() => {
     tick(new Date());
     const timer = setInterval(() => tick(new Date()), 30000);
@@ -322,6 +328,7 @@ export function Pocket() {
   useEffect(() => {
     if (!ready) {
       set(blank);
+      setGrowth({});
       read(null);
     }
   }, [ready]);
@@ -338,7 +345,8 @@ export function Pocket() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [draft.body]);
-  function go(index: number) {
+  function go(index: number, view: GrowthView = {}) {
+    if (index === 3) setGrowth(view);
     read(null);
     if (path !== tabs[index][0])
       window.history.pushState(null, "", tabs[index][0]);
@@ -361,7 +369,7 @@ export function Pocket() {
     if (ready && !s.read.includes(a.title))
       void mutate({ action: "read", title: a.title, value: true });
   }
-  if (!clock || auth.mode === "loading")
+  if (!clock || !focus || auth.mode === "loading")
     return (
       <div className={css.loading}>
         知行<span>随身书房</span>
@@ -370,7 +378,6 @@ export function Pocket() {
   const today = dailyPlan(s, clock);
   const pace = ready ? today.pace : (guestPace ?? today.pace);
   const verse = verses[clock.getDay()];
-  const suggestions = coaching(s.notes);
   const selected = articles.filter((a) =>
     pace === 0
       ? [2, 3].includes(a.img) || a.tag === "世界探索"
@@ -469,7 +476,7 @@ export function Pocket() {
               <p>{verse[0].replace("，", "，\n")}</p>
               <small>— {verse[1]}</small>
             </section>
-          ) : (
+          ) : tab === 3 && ready ? null : (
             <div className={css.head}>
               <h1>
                 {["今日", "探索", "随手记", "成长", "我的"][tab]}
@@ -535,32 +542,40 @@ export function Pocket() {
                 <button className={css.feature} onClick={() => open(pick)}>
                   <Thumb img={pick.img} />
                   <span>
-                    <small>{pick.tag}　·　内置选读</small>
+                    <small>
+                      {pick.tag}　·　
+                      {Math.max(
+                        1,
+                        Math.ceil(pick.body.join("").length / 240),
+                      )}{" "}
+                      分钟
+                    </small>
                     <strong>{pick.title}</strong>
                     <span>{pick.desc}</span>
                   </span>
                 </button>
-                {ready && pace === 2 && suggestions.length > 0 && (
+                {ready && pace === 2 && focus.active && (
                   <button className={css.prompt} onClick={() => go(3)}>
                     <Leaf size={21} />
                     <span>
                       成长教练
                       <small>
-                        {suggestions[0].note.hypothesis
-                          ? suggestions[0].review
-                          : suggestions[0].title}
+                        {focus.active.note.hypothesis
+                          ? focus.active.review
+                          : focus.active.title}
                       </small>
                     </span>
                     <ChevronRight size={17} />
                   </button>
                 )}
                 {ready && pace > 0 && (
-                  <section className={css.card}>
+                  <details className={css.card}>
+                    <summary>
+                      今日研习 ·{" "}
+                      {today.completed ? "已完成" : today.minutes + " 分钟"}
+                    </summary>
                     <div className={css.split}>
-                      <small>
-                        {today.completed ? "已完成" : "今日研习"} ·{" "}
-                        {today.minutes} 分钟
-                      </small>
+                      <small>学习方向</small>
                       <select
                         aria-label="学习方向"
                         disabled={book.busy}
@@ -613,13 +628,16 @@ export function Pocket() {
                         {today.completed ? "已完成" : "完成练习"}
                       </button>
                     </div>
-                  </section>
+                  </details>
                 )}
                 {ready && s.notes.length > 0 ? (
                   <div>
                     <div className={css.split}>
                       <h2>最近思考</h2>
-                      <button className={css.link} onClick={() => go(3)}>
+                      <button
+                        className={css.link}
+                        onClick={() => go(3, { archive: true })}
+                      >
                         查看全部 <ChevronRight size={15} />
                       </button>
                     </div>
@@ -665,47 +683,67 @@ export function Pocket() {
                 book={book}
                 draft={draft}
                 set={set}
-                finish={() => {
+                finish={(note) => {
                   filterBy("全部");
-                  go(3);
+                  go(
+                    3,
+                    note.followUpId
+                      ? {}
+                      : ["问题", "观点", "节奏"].includes(note.kind)
+                        ? { id: note.id }
+                        : { archive: true },
+                  );
                 }}
               />
             )}
             {ready && tab === 3 && (
-              <div className={css.stack}>
-                <GrowthCoach {...{ book, clock, open, record }} />
-                <h2>我的思考</h2>
-                <div className={css.chips}>
-                  {["全部", ...kinds].map((k) => (
+              <GrowthCoach
+                {...{ book, clock, open, record, focus }}
+                view={growth}
+                change={(v) => go(3, v)}
+              >
+                <div className={css.stack}>
+                  <div className={css.chips}>
+                    {["全部", ...kinds].map((k) => (
+                      <button
+                        key={k}
+                        aria-pressed={k === filter}
+                        onClick={() => {
+                          filterBy(k);
+                          setDepth(12);
+                        }}
+                      >
+                        {k}
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    {visible.slice(0, depth).map((n) => (
+                      <Entry
+                        key={n.id}
+                        note={n}
+                        onThink={
+                          focus.openIds.has(n.id)
+                            ? () =>
+                                go(3, { ...growth, id: n.id, archive: false })
+                            : undefined
+                        }
+                      />
+                    ))}
+                    {!visible.length && (
+                      <p className={css.muted}>还没有这类记录。</p>
+                    )}
+                  </div>
+                  {visible.length > depth && (
                     <button
-                      key={k}
-                      aria-pressed={k === filter}
-                      onClick={() => {
-                        filterBy(k);
-                        setDepth(12);
-                      }}
+                      className={css.link}
+                      onClick={() => setDepth(depth + 12)}
                     >
-                      {k}
+                      更早的记录
                     </button>
-                  ))}
-                </div>
-                <div>
-                  {visible.slice(0, depth).map((n) => (
-                    <Entry key={n.id} note={n} />
-                  ))}
-                  {!visible.length && (
-                    <p className={css.muted}>还没有这类记录。</p>
                   )}
                 </div>
-                {visible.length > depth && (
-                  <button
-                    className={css.link}
-                    onClick={() => setDepth(depth + 12)}
-                  >
-                    更早的记录
-                  </button>
-                )}
-              </div>
+              </GrowthCoach>
             )}
             {tab === 4 && <Profile book={book} />}
           </div>
@@ -719,7 +757,7 @@ export function Pocket() {
             onClick={() => go(i)}
           >
             <span>
-              <Icon size={i === 2 ? 23 : 21} />
+              <Icon size={21} />
             </span>
             {label}
           </button>
@@ -734,7 +772,7 @@ export function Pocket() {
   );
 }
 
-function Entry({ note: n }: { note: Note }) {
+function Entry({ note: n, onThink }: { note: Note; onThink?: () => void }) {
   return (
     <details className={css.entry}>
       <summary>
@@ -748,6 +786,13 @@ function Entry({ note: n }: { note: Note }) {
       {n.outcome && <p>复盘 · {n.outcome}</p>}
       {n.takeaway && <p>定见 · {n.takeaway}</p>}
       {n.source && <small>来自 · {n.source}</small>}
+      {onThink && (
+        <div>
+          <button className={css.link} onClick={onThink}>
+            和教练一起想 <ArrowRight size={15} />
+          </button>
+        </div>
+      )}
     </details>
   );
 }

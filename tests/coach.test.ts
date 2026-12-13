@@ -5,7 +5,7 @@ import { openStore } from "../lib/store";
 import { publicProfile, valid } from "../lib/state";
 import { parseReflections, identity } from "../lib/reflections.mjs";
 import { reflectionNote } from "../lib/reflection-import";
-import { coaching, historyFor, practiceFor } from "../lib/coach";
+import { coaching, dailyFocus, historyFor, practiceFor } from "../lib/coach";
 
 const now = new Date("2026-12-12T21:00:00+08:00");
 const sample = `# 飞象日总结
@@ -122,4 +122,53 @@ test("教练找得到过去的有效做法，不把导入次数当作天数，�
       .length,
     8,
   );
+});
+
+test("成长与今日优先回看已有判断，其次是最近一天的困境", () => {
+  const ordered = [notes[2], notes[3], notes[0], notes[1]];
+  assert.equal(dailyFocus(ordered, now).active?.note.id, notes[1].id);
+  const saved = { ...notes[0], hypothesis: "约好时间后等对方回信" };
+  assert.equal(
+    dailyFocus([...ordered.slice(0, 2), notes[1], saved], now).active?.note.id,
+    saved.id,
+  );
+  assert.equal(dailyFocus([{ ...saved, public: true }], now).active, undefined);
+  assert.equal(dailyFocus([], now).active, undefined);
+});
+
+test("当天关联复盘后停在最新收获，保留其他练习，北京时间次日恢复", () => {
+  const review = {
+    id: "review",
+    kind: "复盘",
+    source: "回看",
+    body: "提前同步后没有延误",
+    time: now.getTime(),
+    followUpId: notes[1].id,
+  };
+  const later = {
+    ...review,
+    id: "later",
+    followUpId: notes[2].id,
+    time: now.getTime() + 1,
+  };
+  const focus = dailyFocus([...notes, review, later], now);
+  assert.equal(focus.completed?.id, later.id);
+  assert.equal(focus.active, undefined);
+  assert.equal(focus.prompts.length, 2);
+  const tomorrow = dailyFocus(
+    [...notes, review, later],
+    new Date("2026-12-12T16:00:00Z"),
+  );
+  assert.equal(tomorrow.completed, undefined);
+  assert.equal(tomorrow.active?.note.id, notes[3].id);
+  for (const other of [
+    { ...review, public: true },
+    { ...review, followUpId: undefined },
+    { ...review, body: "  " },
+    { ...review, followUpId: "missing" },
+  ]) {
+    const resumed = dailyFocus([other, ...notes], now);
+    assert.equal(resumed.completed, undefined);
+    assert.equal(resumed.active?.note.id, notes[1].id);
+  }
 });
