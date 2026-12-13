@@ -139,13 +139,16 @@ export function DailyAction({
           )}
         </>
       )}
+      {growth.view?.status === "scheduled" && (
+        <p>今天的行动将在北京时间早上 7 点生成。</p>
+      )}
       {growth.pending && (
         <p role="status">
-          {entry ? "正在对照新材料，更新判断…" : "正在整理今日行动…"}
+          {entry ? "正在结合反馈更新判断…" : "正在整理今日行动…"}
         </p>
       )}
       {growth.view?.status === "tomorrow" && (
-        <small>新材料将在明天一起回顾。</small>
+        <small>已收到反馈，明早将一起回顾。</small>
       )}
       {growth.view?.error && (
         <p role="alert">

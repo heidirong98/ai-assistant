@@ -1,34 +1,28 @@
-# 知行 v0.2.0 技术说明
+# 知行技术架构
 
-同一个 Next.js 应用负责界面和本机 API。浏览器端使用 React 和 TypeScript，服务端通过 Node 内置 SQLite 保存一个工作区。默认无需模型服务、独立数据库或外部消息队列。
+[交互架构图](architecture.html)有总览、多步助手、自动成长和部署四个视图。在本地用浏览器打开即可切换。GitHub 文件页显示 HTML 源码，可以直接看下方的系统图和[成长流程图](#每日行动如何更新)。
+
+桌面网页和 iPhone 网页应用共用一个 Next.js 16 服务、同一账号和一份 SQLite。Mac 脚本只能追加本人选定的摘要。未配置模型时，阅读、记录和本地检索仍然可用。
 
 ```mermaid
-flowchart LR
-    Visitor[访客前庭] --> Public["/api/public"]
-    Public --> DB
-    UI --> Auth["/api/auth"]
-    Auth --> DB
-    UI[内院工作台] --> Static[内置专题与私人藏书]
-    UI --> State["/api/state"]
-    UI --> Chat["/api/chat"]
-    UI --> Agent["/api/assistant"]
-    Agent --> Config
-    Agent <--> Tools[本轮授权的书房检索与工具]
-    Agent <--> Model
-    Agent --> DB
-    UI --> Settings["/api/model"]
-    Settings --> Config[服务端模型配置]
-    Settings -. 测试连接 .-> Model
-    Chat --> Config
-    State --> DB[(本机 SQLite)]
-    UI --> Growth["/api/growth"]
-    Growth --> DB
-    Worker[服务端每日检查] --> DB
-    Worker --> Recall[按目标和反馈选择书房摘录]
-    Chat -. 关联书房 .-> Recall
-    Recall -. 需授权 .-> Model
-    Chat --> Guide[跨职能角色与本地框架]
-    Chat -. 配置后使用 .-> Model[兼容 Chat Completions 的服务]
+flowchart TD
+    Mac["Mac 自选摘要"] -->|只追加 · 配对令牌| API
+    Public["访客前庭"] -->|只读公开字段| API
+    Clients["桌面 / · iPhone /app"] -->|私人会话| API
+    API["Next.js 16 · 同源 API<br/>Node.js · TypeScript"] --> Study["书房与快记<br/>工作区及增量写入"]
+    API --> Growth["自动成长<br/>每日行动与周月回顾"]
+    API --> Agent["知行助手<br/>快速问答与多步查证"]
+    Clock["北京时间 07:00"] --> Growth
+    Study -. 结果与纠正 .-> Growth
+    Study <--> DB[("SQLite<br/>账号 · 书房 · 成长记录")]
+    Growth <--> DB
+    Growth --> Recall["按目标检索书房"]
+    Agent -->|授权工具| Recall
+    Recall --> DB
+    Growth --> Adapter["模型适配<br/>服务端读取独立配置"]
+    Agent <--> Adapter
+    Agent -. 仅限确认的公开词 .-> Search["DeepSeek 搜索"]
+    Adapter <-->|Chat Completions| Model["所选模型服务"]
 ```
 
 ## 从哪里开始改
@@ -45,6 +39,9 @@ flowchart LR
 | [app/growth-settings.tsx](../app/growth-settings.tsx)、[app/growth.tsx](../app/growth.tsx) | 私密目标、授权、今日行动、来源、实践反馈和判断变化 |
 | [lib/knowledge.ts](../lib/knowledge.ts)、[lib/growth-prompt.ts](../lib/growth-prompt.ts) | 跨来源选材、控制上下文、校验生成内容与引用 |
 | [lib/growth.ts](../lib/growth.ts)、[lib/growth-worker.ts](../lib/growth-worker.ts) | 成长记录、并发控制、次数限制、后台自动更新 |
+| [lib/growth-schedule.ts](../lib/growth-schedule.ts)、[instrumentation.ts](../instrumentation.ts) | 服务启动与北京时间早晨的唤醒时间 |
+| [lib/growth-recaps.ts](../lib/growth-recaps.ts)、[app/growth-recaps.tsx](../app/growth-recaps.tsx) | 周月取材、日期校验、证据追溯、电脑和手机共用的回顾视图 |
+| [app/app/](../app/app/)、[app/api/mobile/](../app/api/mobile/) | iPhone 书房、增量写入和 Mac 配对同步。参见[移动端验收](mobile/README.md) |
 | [app/access.tsx](../app/access.tsx)、[lib/auth.ts](../lib/auth.ts)     | 默认呈现公开前庭，按需切换内院登录、账号初始化、改密与会话管理          |
 | [lib/server.ts](../lib/server.ts)                                      | 校验请求来源、内容类型和私有接口的会话                                  |
 | [lib/model.ts](../lib/model.ts)                                        | 服务端配置读写、地址校验、密钥隔离、模型请求与错误处理                  |
@@ -69,7 +66,7 @@ flowchart LR
 | [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material、可选的 lens（`auto` 或 `triad`）和 modelVersion。附带有效 growthRev 时参考授权资料。返回 by、answer 和可选的 sources | 400 表示参数无效，409 表示模型或目标设置已变更，502 表示模型调用失败，504 表示超时 |
 | [GET /api/assistant](../app/api/assistant/route.ts) | 登录后读取最近 5 条助手推演和无密钥的模型状态 | 未登录返回 401，禁止缓存 |
 | [POST /api/assistant](../app/api/assistant/route.ts) | `ask` 发起多步推演，`adopt` 需推演 ID 与明确确认，`probe` 仅测试当前模型读回工具结果 | 开始前返回 HTTP 错误，开始后用 NDJSON 返回 step、done 或 error。授权或输入变化时停止 |
-| [GET /api/growth](../app/api/growth/route.ts) | 登录后读取私密目标、授权状态、今日行动和最近 7 次历史记录。`before=YYYY-MM-DD` 查询该日之前的记录，`today=1` 仅取当日。读取不调用模型 | 未登录返回 401，禁止缓存 |
+| [GET /api/growth](../app/api/growth/route.ts) | 登录后读取私密目标、授权状态、今日行动和最近 7 次记录。授权中另附本目标最近各 4 份周月回顾。`before=YYYY-MM-DD` 翻页，`today=1` 仅取当日，`today=1&recaps=1` 另取最近一周和一月的回顾。读取不调用模型 | 未登录返回 401，禁止缓存 |
 | [POST /api/growth](../app/api/growth/route.ts) | 带成长设置的 rev。goal 仅保存目标，enable 需要 goal、modelVersion 和 consent=true，retry 需要原模型版本。pause 暂停，reset 清除目标和生成记录 | 参数错误返回 400，版本冲突返回 409。生成失败保留已有结果和可读错误 |
 
 来源或写入类型检查未通过会返回 403。助手的单次请求不携带整份工作区。提问后，前端将结果与历史合并，再通过状态接口保存，最多保留最近 80 次。
@@ -86,13 +83,45 @@ flowchart LR
 
 ## 每日行动如何更新
 
-自动成长默认关闭。私密目标、授权模型版本和任务状态存在独立的 `growth_settings`，每天的判断、依据摘录、行动和验证标准存在 `growth_days`。两张表都在原 SQLite 文件中。旧工作区快照不能开启授权或覆盖判断。生成任务不改工作区版本，也不编辑原始笔记或发布作品。
+自动成长默认关闭。私密目标和授权绑定到模型版本，参与判断的原始记录仍由本人维护。生成任务不会改写工作区、目标或公开作品。所有日期按北京时间计算。
 
-1. 开启或手动重试后，由路由的 `after` 发起检查。Node 服务每 15 秒检查一次日期、设置版本、工作区版本与收件箱序号。日期按北京时间计算。原子认领任务并设置 90 秒有效期，网络请求期间不持有数据库事务。进程重启后仍可检查过期任务。
-2. 选材覆盖内置短读、藏书、课程、学习进度、思考、验证思路、实践结果、定见、手机与 Mac 入库记录和最近 80 次推演。按中文相邻字、英文词、阅读状态、时间、来源及复盘关联选出最多 16 条摘录。优先匹配目标，兼顾近期笔记。同一目标下最多对照前 7 次日记录。另外会查找同一目标下最近一次直接纠正和一次实践结果，把当时的行动、验证标准与本人反馈对齐，供行动生成和关联问答使用。检索在服务端完成，模型依据这些片段归纳，未做模型训练。
-3. 校验结构化回复，要求 2 到 4 个不同的有效材料编号。有本人记录时须引用至少一条，有关联反馈时须引用最新反馈。服务端根据编号取回出处，不能由模型指定链接。编号有效不保证推论正确，保留人工查看和纠正入口。
-4. 同一目标当天保留原行动与判据。结果和纠正用 `followUpId` 关联行动，分别保存为私密复盘和随想。对新材料最多自动更新一次，对反馈最多两次。连同首轮，每天最多四次后台尝试。手动重试、换目标和重新启用可额外产生调用。失效的授权、日期、输入或任务不会写入结果。服务商报错或格式错误停止当天自动尝试。
-5. 私密成长接口和关联问答都要求账号会话。Mac 配对令牌仅可提交自选摘要。清除成长记忆不改用户原文，移除原始资料会同时清掉直接引用它的生成记录。工作区 JSON 导出包含手写反馈，不包含独立生成记录、授权或模型密钥。
+```mermaid
+flowchart TD
+    Day["每天 07:00"] --> Check
+    Setup["开启、重试或服务启动"] --> Check
+    Feedback["实践结果或纠正入库"] --> Check
+    Check{"授权有效且有待办？"} -->|否| Stop["结束，不请求模型"]
+    Check -->|是| Claim["检查额度并认领任务"]
+    Claim --> Select["按目标选材，优先本人反馈"]
+    Notes["笔记、阅读、收藏与推演"] -. 仅供选材 .-> Select
+    Select -->|今天还没有行动| Daily["生成一个行动和验证标准<br/>同一次请求生成到期回顾"]
+    Select -->|今天已有行动| Review["只修正判断与依据"]
+    Daily --> Verify["核对材料编号和回顾日期"]
+    Review --> Verify
+    Verify --> Store[("保存有效的判断与回顾")]
+    Store --> Show["手机和电脑核对依据<br/>写下实践结果或纠正"]
+    Store -. 供下次判断参考 .-> Select
+```
+
+### 何时会调用模型
+
+| 时机 | 行为 |
+| --- | --- |
+| 首次开启 | 同意资料范围并绑定模型后立即生成，凌晨开启也可使用。 |
+| 每天 07:00 | 服务端只预约下一个早晨。今天已有行动则沿用。普通笔记、阅读、收藏和推演只在后续选材时考虑。 |
+| 实践结果或纠正入库 | 桌面写入成功、手机新增快记成功后由 `after` 唤醒。核对原行动、验证标准和反馈，保留今天的行动与标准。重复同步、写入冲突或旧目标的行动反馈不触发当前目标复核。凌晨尚无今日行动时等到早上。 |
+| 每周一、每月 1 日 | 每周对照上个自然周（周一到周日），看判断变化、反复的问题或盲点。每月对照上个自然月，看成长趋势、目标是否合适和下一阶段方向。到期的回顾随当天行动一起生成，重合时也只发一次请求。更多上下文可能增加用量。 |
+| 进程重启 | 核对一次，错过早晨则只补当日。回顾只取最近已结束、有同目标记录的自然周和月，不逐日追补。 |
+| 查看页面 | 只读状态。切回页面、重新联网、跨日或到早晨时刷新。生成中才短暂查询进度，读取接口不触发生成。 |
+
+正常情况下每天一次，收到反馈后最多再复核两次。自动尝试共用三次额度，含因资料变化而丢弃的请求。超额反馈留到次日。手动重试、更换目标或重新启用可能额外计费。推送提醒单独运行，和成长判断的生成时间相互独立。
+
+### 如何核对与保留依据
+
+1. **选材。** 在服务端按目标、中文相邻字和英文词、时间、阅读状态、来源与记录关联，从书房和最近 80 次推演中选择最多 16 条摘录。对照同目标最近 7 次判断，优先对应的实践、纠正、助手跟进与手记结果。按记录和反馈内容识别新结果，支持离线补交。已有周月回顾作为待验证的线索参与后续判断和经授权的问答。
+2. **校验。** 当天判断须引用 2 到 4 个不同的有效材料编号，有本人思考或复盘时至少引用一条，本次指定的反馈必须引用。周月回顾另取窗口内的判断、行动、判据与反馈片段，引用 2 到 4 个真实记录日期。只有一天时显示证据有限，没有记录则跳过。有反馈时必须包含反馈日。引用有效仍需本人核对推论。
+3. **容错。** 服务端在 SQLite 中原子认领任务，有效期 90 秒，调用模型时不持有事务。授权、日期、任务或输入变化后丢弃旧结果。未到期的任务按到期时间补查，生成过程中资料变更可在额度内延迟补查。模型请求失败或当天判断无效时停止当天自动尝试。单项回顾无效时保留有效行动和其他回顾，下一次生成日行动时再检查仍在范围内的缺项。
+4. **持久化。** 同一 SQLite 中，`growth_settings` 保存目标、授权和任务状态，`growth_days` 保存每日判断、依据、行动与判据，`growth_recaps` 按目标、类型和起始日保存周月回顾。有效结果在同一事务写入。删除原始材料会移除直接引用它的判断及依赖这些记录的回顾。清除成长记忆保留本人原文。工作区 JSON 导出仅含工作区数据及手写反馈，不含独立生成记录、授权或模型密钥。
 
 ## 持久化与迁移
 

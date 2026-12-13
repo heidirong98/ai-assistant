@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { openStore } from "../lib/store";
 import { modelStore, type complete } from "../lib/model";
 import { publicProfile } from "../lib/state";
+import { agentTools } from "../lib/agent-tools";
 
 const goal = "在定价项目里分清自然订单和真实增量";
 const plan = {
@@ -15,10 +17,10 @@ const plan = {
   verify: "明天能否指出一笔不会带来额外收入的订单",
   evidence: [1, 2],
 };
-function setup(t: TestContext) {
+function setup(t: TestContext, start = "2026-12-13T15:55:00Z") {
   const dir = mkdtempSync(join(tmpdir(), "zhixing-growth-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  let time = Date.parse("2026-12-13T15:55:00Z");
+  let time = Date.parse(start);
   const file = join(dir, "growth.db");
   const connect = () => {
     const db = openStore(file, () => time);
@@ -76,6 +78,7 @@ function setup(t: TestContext) {
   };
   return {
     db,
+    file,
     connect,
     models,
     consent,
@@ -111,7 +114,7 @@ test("默认不调用模型；仅接受绑定目标和模型的单独授权，�
     /在定价项目里|private-test/,
   );
 });
-test("并发检查与重启只生成一个行动；复盘修正判断、保留判据，跨北京时间零点使用上次经验", async (t) => {
+test("并发和重启不重复生成，跨北京零点等到早上七点再使用上次经验", async (t) => {
   const { db, models, consent, generate, calls, connect, advance, feedback } =
     setup(t);
   assert.ok(db.growth);
@@ -163,6 +166,17 @@ test("并发检查与重启只生成一个行动；复盘修正判断、保留�
   assert.equal(calls.length, 2);
   advance(6 * 60 * 1000);
   await peer.run(models, generate);
+  assert.equal(calls.length, 2);
+  assert.equal(peer.view(models).status, "scheduled");
+  assert.equal(peer.view(models).today, undefined);
+  advance(6 * 3600000 + 58 * 60000);
+  await connect().growth.run(models, generate);
+  assert.equal(calls.length, 2);
+  advance(60000);
+  await Promise.all([
+    peer.run(models, generate),
+    db.growth.run(models, generate),
+  ]);
   assert.equal(calls.length, 3);
   assert.match(calls[2], /学会主动找基线了/);
   assert.match(calls[2], /对照组也有八笔/);
@@ -190,23 +204,23 @@ test("助手跟进的实测结果连同原行动和判据进入成长复盘，�
   });
   db.growth.configure(consent, models);
   await db.growth.run(models, generate);
-  // First spend the ordinary new-material pass. A result should still be reviewed.
   feedback("other", "整理门店名单", "随想");
   await db.growth.run(models, generate);
+  assert.equal(calls.length, 1);
   feedback(id, "两店扣去取消后各只多一单");
   await db.growth.run(models, generate);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
   const updated = db.growth.view(models).today!;
   assert.equal(updated.applied, "复盘");
   assert.equal(updated.action, plan.action);
   assert.match(updated.evidence[0].excerpt, /扣去取消/);
-  const data = JSON.parse(calls[2].split("\n").at(-1)!);
+  const data = JSON.parse(calls[1].split("\n").at(-1)!);
   assert.deepEqual(data.practice, [
     { kind: "跟进结果", day: "2026-12-13", action, verify, ref: 1 },
   ]);
-  advance(6 * 60 * 1000);
+  advance(8 * 3600000);
   await db.growth.run(models, generate);
-  assert.match(calls[3], /扣去取消/);
+  assert.match(calls[2], /扣去取消/);
 });
 test("伪造来源、无依据的回答和非 JSON 不写入判断，不循环扣费，可主动重试", async (t) => {
   const { db, models, consent, generate } = setup(t);
@@ -271,7 +285,7 @@ test("切换模型、暂停、忘记成长记录以及迟到的回答均不会�
   assert.equal(db.read().notes.length, 1);
 });
 
-test("新材料当天合并更新一次，两次反馈优先，超过额度在次日处理", async (t) => {
+test("普通新材料只积累，结果或纠正当天最多复核两次，超过额度顺延", async (t) => {
   const { db, models, consent, generate, calls, feedback, advance } = setup(t);
   const g = db.growth;
   g.configure(consent, models);
@@ -281,8 +295,8 @@ test("新材料当天合并更新一次，两次反馈优先，超过额度在�
     feedback("other", item);
     await g.run(models, generate);
   }
-  assert.equal(calls.length, 2);
-  assert.equal(g.view(models).status, "tomorrow");
+  assert.equal(calls.length, 1);
+  assert.equal(g.view(models).status, "ready");
   for (const item of [
     "这不是我定的价格",
     "我的假设是扣除补贴后有增量",
@@ -291,12 +305,12 @@ test("新材料当天合并更新一次，两次反馈优先，超过额度在�
     feedback(entry.id, item, "随想");
     await g.run(models, generate);
   }
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 3);
   assert.equal(g.view(models).status, "tomorrow");
   assert.equal(g.view(models).today?.applied, "纠正");
   advance(86400000);
   await g.run(models, generate);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 4);
   assert.match(calls.at(-1)!, /再换一个对照/);
 });
 
@@ -311,11 +325,11 @@ test("模型返回时资料又变了，丢弃旧结果，后台尝试次数有�
     });
   }
   assert.equal(g.view(models).today, undefined);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 3);
   assert.equal(g.view(models).status, "error");
   advance(86400000);
   await g.run(models, generate);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 4);
 });
 
 test("删除原记录后，相关摘录和判断不再参与推演；其他用户记录保留", async (t) => {
@@ -501,7 +515,7 @@ test("翻看较早行动并补交迟到的验证结果，优先修正当日判�
   assert.ok(earlier.history.every((item) => item.day < boundary));
   assert.deepEqual(earlier.today, latest.today);
   const old = earlier.history.at(-1)!;
-  feedback("other", "先用完一次新材料更新");
+  feedback("other", "一般资料留到下一次选材");
   await g.run(models, generate);
   feedback(old.id, "跨周回款少了两成");
   assert.equal(g.view(models).status, "pending");
@@ -518,4 +532,451 @@ test("翻看较早行动并补交迟到的验证结果，优先修正当日判�
   assert.equal(revised.today!.applied, "复盘");
   assert.equal(revised.today!.action, latest.today!.action);
   assert.deepEqual(revised.history.at(-1), old);
+});
+
+test("凌晨主动开启立即生成，过早重启不提前安排下一天，停机多日只补今日", async (t) => {
+  const { db, models, consent, generate, calls, advance, connect } = setup(t);
+  advance(3600000);
+  db.growth.configure(consent, models);
+  await connect().growth.run(models, generate);
+  assert.equal(db.growth.view(models).today?.day, "2026-12-14");
+  advance(7 * 3600000);
+  await db.growth.run(models, generate);
+  assert.equal(calls.length, 1);
+  advance(8 * 86400000);
+  await connect().growth.run(models, generate);
+  assert.equal(calls.length, 2);
+  assert.equal(db.growth.view(models).today?.day, "2026-12-22");
+  assert.equal(db.growth.view(models).history.length, 1);
+});
+
+test("笔记、阅读、收藏、推演不触发再生成，下个早晨仍可选中新增材料", async (t) => {
+  const { db, models, consent, generate, calls, advance, connect } = setup(t);
+  db.growth.configure(consent, models);
+  await db.growth.run(models, generate);
+  const old = db.read();
+  assert.ok(
+    db.write({
+      ...old,
+      read: ["定价"],
+      stars: ["定价"],
+      chat: [
+        { question: "何为对照订单", by: "参谋", answer: "留一份原始记录" },
+      ],
+      notes: [
+        {
+          id: "late",
+          source: "随想",
+          kind: "随想",
+          time: Date.parse("2026-12-13T15:56:00Z"),
+          body: "定价项目增量需剔除团购订单",
+        },
+        ...old.notes,
+      ],
+    }),
+  );
+  assert.equal(db.growth.view(models).status, "ready");
+  await connect().growth.run(models, generate);
+  assert.equal(calls.length, 1);
+  advance(86400000);
+  await db.growth.run(models, generate);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /剔除团购订单/);
+});
+
+test("切换目标后补交旧目标反馈，不能触发当前目标的即时复核", async (t) => {
+  const { db, models, consent, generate, calls, feedback, advance } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const first = g.view(models).today!;
+  advance(86400000);
+  g.configure(
+    { ...consent, rev: g.view(models).rev, goal: "学习宋词" },
+    models,
+  );
+  await g.run(models, generate);
+  feedback(first.id, "上一目标的反馈");
+  await g.run(models, generate);
+  assert.equal(calls.length, 2);
+  assert.equal(g.view(models).status, "ready");
+});
+
+test("成长任务运行中收到新反馈时安排有限补查，重启进程获知未过期任务的恢复时间", async (t) => {
+  const { db, models, consent, generate, calls, feedback, connect } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const first = g.view(models).today!;
+  feedback(first.id, "第一条反馈");
+  let lease;
+  const retryAt = await g.run(models, async (c, m) => {
+    lease = await connect().growth.run(models, generate);
+    feedback(first.id, "验证期间另有取消");
+    return generate(c, m);
+  });
+  assert.equal(typeof lease, "number");
+  assert.equal(typeof retryAt, "number");
+  assert.ok(Number(retryAt) < Number(lease));
+  await g.run(models, generate);
+  assert.equal(calls.length, 3);
+  assert.match(calls.at(-1)!, /验证期间另有取消/);
+  assert.equal(g.view(models).status, "ready");
+});
+
+test("书房原问题写入实测结果能触发复核，后续编辑标题不重复请求", async (t) => {
+  const { db, models, consent, generate, calls } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const first = db.read();
+  first.notes[0].outcome = "扣除退款后只多了两单";
+  assert.ok(db.write(first));
+  await g.run(models, generate);
+  assert.equal(calls.length, 2);
+  assert.equal(g.view(models).today!.applied, "复盘");
+  assert.match(calls.at(-1)!, /扣除退款后只多了两单/);
+  const saved = db.read();
+  saved.notes[0].title = "校正后的标题";
+  assert.ok(db.write(saved));
+  await g.run(models, generate);
+  assert.equal(calls.length, 2);
+});
+
+const weekly = {
+  change: "上周开始核实取消记录",
+  concern: "仍容易把下单当成成交",
+  direction: "本周关注实际入住",
+  days: ["2027-01-25", "2027-01-31"],
+};
+const monthly = {
+  change: "月末比月初多检查了一层基线",
+  concern: "仅两家门店，尚不能确信长期目标已达成",
+  direction: "下阶段扩大对照样本",
+  days: ["2027-01-05", "2027-01-31"],
+};
+async function months(t: TestContext) {
+  const context = setup(t, "2027-01-05T08:10:00+08:00");
+  const { db, models, consent, generate, advance, feedback } = context;
+  db.growth.configure(consent, models);
+  for (const gap of [0, 20, 6]) {
+    advance(gap * 86400000);
+    await db.growth.run(models, generate);
+  }
+  const last = db.growth.view(models).today!;
+  feedback(last.id, "实测只多一笔真实入住");
+  await db.growth.run(models, generate);
+  advance(86400000);
+  return context;
+}
+
+test("周一恰逢月初，同一次调用产出一个行动和两个有据可查的回顾，后续可沿用", async (t) => {
+  const { db, models, generate, calls, connect, advance, consent, feedback } =
+    await months(t);
+  const g = db.growth;
+  const before = calls.length;
+  const reflect: typeof complete = async (c, m) => {
+    await generate(c, m);
+    return JSON.stringify({ ...plan, week: weekly, month: monthly });
+  };
+  await Promise.all([
+    g.run(models, reflect),
+    connect().growth.run(models, reflect),
+  ]);
+  await connect().growth.run(models, reflect);
+  assert.equal(calls.length, before + 1);
+  const input = JSON.parse(calls.at(-1)!.split("\n").at(-1)!);
+  assert.deepEqual(
+    input.windows?.map(
+      (w: { kind: string; from: string; to: string; days: unknown[] }) => [
+        w.kind,
+        w.from,
+        w.to,
+        w.days.length,
+      ],
+    ),
+    [
+      ["week", "2027-01-25", "2027-01-31", 2],
+      ["month", "2027-01-01", "2027-01-31", 3],
+    ],
+  );
+  assert.match(JSON.stringify(input.windows), /实测只多一笔真实入住/);
+  assert.doesNotMatch(
+    JSON.stringify(input.windows),
+    /private-test|growth:|不会发送的名字/,
+  );
+  const view = connect().growth.view(models);
+  assert.equal(view.today?.action, plan.action);
+  assert.equal(view.today?.day, "2027-02-01");
+  assert.equal(view.recaps.length, 2);
+  const week = view.recaps.find((item) => item.kind === "week")!;
+  assert.equal(week.concern, weekly.concern);
+  assert.deepEqual(
+    week.evidence.map((item) => item.day),
+    weekly.days,
+  );
+  assert.match(week.evidence[1].feedback!, /实测只多一笔真实入住/);
+  assert.equal(
+    view.recaps.find((item) => item.kind === "month")?.direction,
+    monthly.direction,
+  );
+  assert.deepEqual(g.view(models, true).recaps, []);
+  assert.deepEqual(g.view(models, true, "", true).recaps, view.recaps);
+  assert.doesNotMatch(
+    JSON.stringify(publicProfile(db.read())),
+    /扩大对照样本|核实取消记录/,
+  );
+  const recall = g.recall(models, view.rev, consent.modelVersion, "继续");
+  assert.match(JSON.stringify(recall.context), /扩大对照样本/);
+  const kit = agentTools(db.read(), true, view, () => {});
+  const progress = kit.execute(
+    {
+      id: "step",
+      type: "function",
+      function: { name: "review_progress", arguments: "{}" },
+    },
+    () => false,
+  );
+  assert.match(JSON.stringify(progress), /扩大对照样本/);
+  assert.match(JSON.stringify(progress), /关注实际入住/);
+  feedback(view.today!.id, "补充修正", "随想");
+  await g.run(models, generate);
+  assert.deepEqual(g.view(models).recaps, view.recaps);
+  advance(86400000);
+  await g.run(models, generate);
+  const next = JSON.parse(calls.at(-1)!.split("\n").at(-1)!);
+  assert.equal(next.windows, undefined);
+  assert.match(JSON.stringify(next.recaps), /关注实际入住/);
+  assert.match(JSON.stringify(next.recaps), /扩大对照样本/);
+});
+
+test("引用日期越界、无复盘依据的周期总结不能写入，保留正常行动且不为回顾额外计费", async (t) => {
+  const { db, models, generate, calls, advance } = await months(t);
+  const g = db.growth;
+  const before = calls.length;
+  await g.run(models, async (c, m) => {
+    await generate(c, m);
+    return JSON.stringify({
+      ...plan,
+      week: { ...weekly, days: ["2027-01-05", "2027-01-31"] },
+      month: { ...monthly, days: ["2027-01-05", "2027-01-25"] },
+    });
+  });
+  const day = g.view(models);
+  assert.deepEqual(day.recaps, []);
+  assert.equal(day.today?.action, plan.action);
+  assert.equal(day.today?.incompleteRecap, true);
+  await g.run(models, generate);
+  assert.equal(calls.length, before + 1);
+  advance(86400000);
+  await g.run(models, async () =>
+    JSON.stringify({ ...plan, week: weekly, month: monthly }),
+  );
+  assert.equal(g.view(models).recaps.length, 2);
+  assert.equal(g.view(models).today?.incompleteRecap, undefined);
+});
+
+test("授权、目标与材料删除隔离周月回顾，重启不恢复已清除的回顾", async (t) => {
+  const { db, models, consent, connect } = await months(t);
+  const g = db.growth;
+  await g.run(models, async () =>
+    JSON.stringify({ ...plan, week: weekly, month: monthly }),
+  );
+  const view = g.view(models);
+  assert.ok(view.recaps?.length);
+  g.configure({ action: "pause", rev: view.rev }, models);
+  assert.deepEqual(g.view(models, true, "", true).recaps, []);
+  assert.deepEqual(g.view(models).recaps, []);
+  g.configure(
+    { ...consent, rev: g.view(models).rev, goal: "观察宋词中的雨" },
+    models,
+  );
+  assert.deepEqual(g.view(models).recaps, []);
+  g.configure({ ...consent, rev: g.view(models).rev }, models);
+  assert.equal(g.view(models).recaps.length, 2);
+  const saved = db.read();
+  saved.notes = saved.notes.filter((n) => !n.body.includes("实测只多一笔"));
+  assert.ok(db.write(saved));
+  assert.deepEqual(connect().growth.view(models).recaps, []);
+  assert.doesNotMatch(
+    JSON.stringify(
+      g.recall(models, g.view(models).rev, consent.modelVersion, "目前如何"),
+    ),
+    /实测只多一笔|扩大对照样本/,
+  );
+});
+
+test("清除成长记忆会清空周月回顾，不删除个人原文", async (t) => {
+  const { db, models, consent, connect } = await months(t);
+  const g = db.growth;
+  await g.run(models, async () =>
+    JSON.stringify({ ...plan, week: weekly, month: monthly }),
+  );
+  assert.equal(g.view(models).recaps?.length, 2);
+  g.configure({ action: "reset", rev: g.view(models).rev }, models);
+  g.configure({ ...consent, rev: g.view(models).rev }, models);
+  assert.deepEqual(connect().growth.view(models).recaps, []);
+  assert.equal(g.view(models).history.length, 0);
+  assert.ok(db.read().notes.some((n) => n.body.includes("实测只多一笔")));
+});
+
+test("闰年跨月和跨年以北京时间的完整自然周、月取材，缺失的日子不虚构", async (t) => {
+  for (const [start, next, expected] of [
+    ["2028-02-29", "2028-03-01", [["month", "2028-02-01", "2028-02-29"]]],
+    [
+      "2027-12-31",
+      "2028-01-03",
+      [
+        ["week", "2027-12-27", "2028-01-02"],
+        ["month", "2027-12-01", "2027-12-31"],
+      ],
+    ],
+  ] as const) {
+    const { db, models, consent, generate, calls, advance } = setup(
+      t,
+      start + "T07:01:00+08:00",
+    );
+    db.growth.configure(consent, models);
+    await db.growth.run(models, generate);
+    advance(Date.parse(next) - Date.parse(start));
+    await db.growth.run(models, generate);
+    const data = JSON.parse(calls.at(-1)!.split("\n").at(-1)!);
+    assert.deepEqual(
+      data.windows?.map((w: { kind: string; from: string; to: string }) => [
+        w.kind,
+        w.from,
+        w.to,
+      ]),
+      expected,
+    );
+    assert.ok(
+      data.windows.every(
+        (w: { days: { day: string }[] }) =>
+          w.days.length === 1 && w.days[0].day === start,
+      ),
+    );
+  }
+});
+
+test("删去今日行动的唯一手记来源后不遗留待处理状态，主动重试才重新选材", async (t) => {
+  const { db, models, consent, generate, calls } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  assert.ok(db.write({ ...db.read(), notes: [] }));
+  const view = g.view(models);
+  assert.equal(view.today, undefined);
+  assert.equal(view.status, "error");
+  assert.match(view.error!, /移除/);
+  await g.run(models, generate);
+  assert.equal(calls.length, 1);
+  g.configure({ ...consent, rev: view.rev, action: "retry" }, models);
+  await g.run(models, generate);
+  assert.equal(g.view(models).status, "ready");
+  assert.equal(calls.length, 2);
+});
+
+test("离线补交较早的复盘仍应复核一次，并优先核对新收到的那条依据", async (t) => {
+  const { db, models, consent, generate, calls, feedback, connect } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const first = g.view(models).today!;
+  feedback(first.id, "晚间更新，新增五笔");
+  await g.run(models, generate);
+  const late = {
+    id: "offline",
+    kind: "复盘",
+    followUpId: first.id,
+    time: first.updatedAt - 1000,
+    body: "离线补交，午后只新增一笔",
+    source: "每日行动",
+  };
+  assert.equal(db.inbox.append(late), "created");
+  assert.equal(g.view(models).status, "pending");
+  await connect().growth.run(models, generate);
+  assert.equal(calls.length, 3);
+  assert.match(g.view(models).today!.evidence[0].excerpt, /离线补交/);
+  assert.equal(db.inbox.append(late), "duplicate");
+  assert.equal(g.view(models).status, "ready");
+});
+
+test("从轮询版升级时保留当天行动，不能仅因摘要算法变化再次计费", async (t) => {
+  const {
+    db,
+    file,
+    models,
+    consent,
+    generate,
+    calls,
+    feedback,
+    connect,
+    advance,
+  } = setup(t);
+  const g = db.growth;
+  g.configure(consent, models);
+  await g.run(models, generate);
+  const id = g.view(models).today!.id;
+  feedback(id, "已经核过的反馈");
+  await g.run(models, generate);
+  const old = new DatabaseSync(file);
+  try {
+    old.exec(
+      "UPDATE growth_days SET body=json_set(json_remove(body,'$.modelVersion'),'$.feedback','legacy-hash','$.revisions',1)",
+    );
+  } finally {
+    old.close();
+  }
+  const peer = connect().growth;
+  await peer.run(models, generate);
+  assert.equal(calls.length, 2);
+  assert.equal(peer.view(models).status, "ready");
+  advance(5000);
+  feedback(id, "后来又补了一笔");
+  await peer.run(models, generate);
+  assert.equal(calls.length, 3);
+  assert.match(peer.view(models).today!.evidence[0].excerpt, /后来又补了一笔/);
+});
+
+test("手记和助手中的实测结果也能成为回顾依据，不能当作当天行动已完成", async (t) => {
+  const { db, models, consent, generate, advance, feedback } = setup(
+    t,
+    "2027-01-30T08:00:00+08:00",
+  );
+  const g = db.growth;
+  g.configure(consent, models);
+  const id = "agent:6042cdee-54f8-4100-84be-d176f7130c20";
+  db.inbox.append({
+    id,
+    kind: "问题",
+    body: "核对门店回款",
+    source: "助手跟进",
+    public: false,
+    time: Date.parse("2027-01-29T16:00:00Z"),
+    checkOn: "2027-01-31",
+  });
+  await g.run(models, generate);
+  const first = db.read();
+  first.notes.find((n) => n.id === "initial")!.outcome = "退款后仅两单";
+  assert.ok(db.write(first));
+  await g.run(models, generate);
+  advance(86400000);
+  await g.run(models, generate);
+  feedback(id, "门店复核，只有一笔到账");
+  await g.run(models, generate);
+  advance(86400000);
+  await g.run(models, async () => {
+    const days = ["2027-01-30", "2027-01-31"];
+    return JSON.stringify({
+      ...plan,
+      week: { ...weekly, days },
+      month: { ...monthly, days },
+    });
+  });
+  const view = g.view(models);
+  assert.equal(view.recaps.length, 2);
+  for (const recap of view.recaps) {
+    assert.match(recap.evidence[0].feedback!, /手记结果.*退款后仅两单/);
+    assert.match(recap.evidence[1].feedback!, /跟进结果.*只有一笔到账/);
+  }
 });

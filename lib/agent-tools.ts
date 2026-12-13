@@ -15,6 +15,7 @@ import {
 } from "./model";
 import type { GrowthView } from "./growth";
 import { summary } from "./growth-prompt";
+import { recapContext } from "./growth-recaps";
 
 type Source =
   | Evidence
@@ -320,7 +321,7 @@ export function agentTools(
       name: "review_progress",
       label: "回看目标与判断",
       description:
-        "回看当前长期目标下最近的行动、验证标准、判断变化和相关实践反馈。旧判断有可能被纠正。",
+        "回看当前长期目标下近期的行动、验证标准、实践反馈及周月回顾。旧判断和回顾是待核实的线索，优先参考本人的最新结果。",
       fields: {},
       required: [],
       execute() {
@@ -356,7 +357,11 @@ export function agentTools(
         });
         return {
           detail: "回看 " + data.length + " 次判断",
-          data: { goal: growth.goal, days: data },
+          data: {
+            goal: growth.goal,
+            days: data,
+            recaps: recapContext(growth.recaps),
+          },
         };
       },
     });

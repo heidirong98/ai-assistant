@@ -1,5 +1,8 @@
+import { after } from "next/server";
 import { privateApi } from "../../../lib/server";
 import { store } from "../../../lib/store";
+import { feedbackText } from "../../../lib/growth";
+import { updateGrowth } from "../../../lib/growth-worker";
 import { captureFrom } from "../../../lib/pocket";
 import { articles, courses } from "../../../lib/content";
 import { pickCourse } from "../../../lib/daily";
@@ -30,6 +33,7 @@ export async function POST(r: Request) {
       const note = captureFrom(data.note);
       if (!note) return invalid();
       const result = db.inbox.append(note);
+      if (result === "created" && feedbackText(note)) after(updateGrowth);
       return reply({ result }, result === "conflict" ? 409 : 200);
     }
     case "pair":

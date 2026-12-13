@@ -30,6 +30,7 @@ import { ImportReflections } from "./import-reflections";
 import { post, type Book } from "./use-book";
 import type { Growth } from "../../use-growth";
 import { DailyAction } from "./daily-action";
+import { GrowthRecaps } from "../../growth-recaps";
 import { AssistantLink, PocketAssistant } from "./pocket-assistant";
 import css from "../mobile.module.css";
 import ui from "./coach.module.css";
@@ -613,10 +614,13 @@ export function GrowthCoach(props: CoachProps) {
         open={() => change({ ...view, assistant: true })}
       />
       {props.daily.view?.enabled && !view.id ? (
-        <DailyAction
-          growth={props.daily}
-          {...{ book, record, archive, open }}
-        />
+        <>
+          <DailyAction
+            growth={props.daily}
+            {...{ book, record, archive, open }}
+          />
+          <GrowthRecaps view={props.daily.view} />
+        </>
       ) : active ? (
         <Practice
           key={active.note.id}

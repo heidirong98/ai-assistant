@@ -3,6 +3,13 @@ import type { DatabaseSync } from "node:sqlite";
 import { complete, ModelError, type modelStore } from "./model";
 import { beijingDay } from "./reflections.mjs";
 import { followups } from "./followups";
+import { morningFor } from "./growth-schedule";
+import {
+  recapStore,
+  recapContext,
+  type GrowthRecap,
+  type RecapSource,
+} from "./growth-recaps";
 import {
   growthPrompt,
   practiceRefs,
@@ -11,7 +18,7 @@ import {
   type Practice,
 } from "./growth-prompt";
 import { chatId, promptSources, retrieve } from "./knowledge";
-import type { State } from "./state";
+import type { Note, State } from "./state";
 
 type Models = ReturnType<typeof modelStore>;
 type Settings = {
@@ -27,8 +34,10 @@ type Settings = {
 };
 type Saved = GrowthDay & {
   input: string;
-  feedback: string;
-  revisions: number;
+  feedback?: string | string[];
+  reviewed?: RecapSource[];
+  modelVersion?: string;
+  revisions?: number; // pre-calendar records
   reviews: number;
 };
 export type GrowthView = {
@@ -38,6 +47,7 @@ export type GrowthView = {
   status:
     | "off"
     | "authorize"
+    | "scheduled"
     | "pending"
     | "working"
     | "ready"
@@ -46,37 +56,53 @@ export type GrowthView = {
   error?: string;
   today?: GrowthDay;
   history: GrowthDay[];
+  recaps: GrowthRecap[];
   hasMore: boolean;
 };
 const hash = (v: unknown) =>
   createHash("sha256").update(JSON.stringify(v)).digest("hex");
-function snapshot(state: State, version: string) {
+const maxAttempts = 3;
+
+// A change to a title, reading state or unrelated note is not a new result.
+export function feedbackText(n: Note) {
+  if (
+    n.followUpId &&
+    (n.kind === "复盘" ||
+      (n.kind === "随想" && n.followUpId.startsWith("growth:")))
+  )
+    return JSON.stringify([n.followUpId, n.kind, n.body.trim()]);
+  return n.outcome?.trim() || "";
+}
+
+export function newFeedback(before: Note[], after: Note[]) {
+  const earlier = new Map(before.map((n) => [n.id, feedbackText(n)]));
+  return after.some((n) => {
+    const text = feedbackText(n);
+    return !!text && text !== earlier.get(n.id);
+  });
+}
+
+function inputHash(state: State, version: string) {
   const { themes, focus, notes, library, chat, read, stars, done, plan } =
     state;
-  return {
-    input: hash([
-      version,
-      themes,
-      focus,
-      notes,
-      library,
-      chat,
-      read,
-      stars,
-      done,
-      plan,
-    ]),
-    feedback: hash([
-      ...notes.filter((n) => n.followUpId?.startsWith("growth:")),
-      ...followups(notes)
-        .filter((item) => item.done)
-        .map(({ note, review }) => review ?? note),
-    ]),
-  };
+  return hash([
+    version,
+    themes,
+    focus,
+    notes,
+    library,
+    chat,
+    read,
+    stars,
+    done,
+    plan,
+  ]);
 }
 function visible({
   input,
   feedback,
+  reviewed,
+  modelVersion,
   revisions,
   reviews,
   ...entry
@@ -102,6 +128,7 @@ export function growthStore(
   `);
   const settings = () =>
     db.prepare("SELECT * FROM growth_settings WHERE id=1").get() as Settings;
+  const recaps = recapStore(db);
   const today = () => beijingDay(new Date(now()));
   const stale = () => new ModelError("目标或模型已变更，请刷新后重试。", 409);
   function configured(models: Models, cfg: Settings) {
@@ -155,11 +182,15 @@ export function growthStore(
           .run(goal, version, old.rev).changes
       )
         throw stale();
-      if (action === "reset") db.exec("DELETE FROM growth_days");
+      if (action === "reset")
+        db.exec("DELETE FROM growth_days; DELETE FROM growth_recaps");
       if (action === "enable" || action === "reset" || action === "retry") {
-        // A manual retry grants one further attempt when the daily limit was reached.
-        db.prepare("UPDATE growth_settings SET attempts=? WHERE id=1").run(
-          action === "retry" ? Math.min(old.attempts, 3) : 0,
+        // Explicit activation is durable even before the first morning wake-up.
+        db.prepare(
+          "UPDATE growth_settings SET attemptDay=?,attempts=? WHERE id=1",
+        ).run(
+          today(),
+          action === "retry" ? Math.min(old.attempts, maxAttempts - 1) : 0,
         );
       }
       db.exec("COMMIT");
@@ -183,52 +214,93 @@ export function growthStore(
       .all(day, goal, goal, before, before, limit)
       .map((row) => JSON.parse(String(row.body)) as Saved);
   }
-  // Keep the owner's latest direct correction and result with the action they
-  // refer to, even when the day has fallen outside the recent history window.
-  function practiceFor(state: State, goal: string, day: string) {
-    const task = followups(state.notes).find((item) => item.done);
-    const result = task && (task.review ?? task.note);
+  // A phone can sync an older result after a newer one. Compare the actual
+  // feedback, not the note timestamp, order, title or unrelated edits.
+  function practiceFor(
+    state: State,
+    goal: string,
+    day: string,
+    current?: Saved,
+  ) {
+    const seen = Array.isArray(current?.feedback)
+      ? new Set(current.feedback)
+      : undefined;
+    const feedback: string[] = [];
+    const byNote = new Map(state.notes.map((n) => [n.id, n]));
+    const tasks = new Set(
+      followups(state.notes)
+        .filter((t) => t.done)
+        .map((t) => t.note.id),
+    );
     const notes = state.notes
-      .filter((n) => n.followUpId?.startsWith("growth:") || n === result)
+      .filter((n) => feedbackText(n))
       .sort((a, b) => b.time - a.time);
-    if (!notes.length) return [];
-    const rows = db
-      .prepare(
-        `
-      SELECT json_extract(body,'$.id') AS id, day,
-        json_extract(body,'$.action') AS action,
+    const candidates: { item: Practice; fresh: boolean }[] = [];
+    const actions = notes.some((n) => n.followUpId?.startsWith("growth:"))
+      ? db
+          .prepare(
+            `
+      SELECT day, json_extract(body,'$.id') AS id, json_extract(body,'$.action') AS action,
         json_extract(body,'$.verify') AS verify
-      FROM growth_days WHERE day<=? AND json_extract(body,'$.goal')=?`,
-      )
-      .all(day, goal);
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    const selected = new Map<string, Practice>();
+      FROM growth_days WHERE day<=? AND json_extract(body,'$.goal')=?
+      `,
+          )
+          .all(day, goal)
+      : [];
+    const byId = new Map(actions.map((row) => [row.id, row]));
     for (const n of notes) {
-      if (task && n === result) {
-        selected.set("跟进结果", {
-          kind: "跟进结果",
-          note: "note:" + n.id,
-          day: beijingDay(new Date(task.note.createdAt ?? task.note.time)),
-          action: task.note.body.slice(0, 320),
-          verify: task.note.hypothesis?.slice(0, 320) ?? "",
-        });
-        continue;
+      const note = "note:" + n.id;
+      let item: Practice;
+      if (n.followUpId?.startsWith("growth:")) {
+        const row = byId.get(n.followUpId);
+        if (!row) continue;
+        item = {
+          note,
+          kind: n.kind === "复盘" ? "实践结果" : "本人纠正",
+          day: String(row.day),
+          action: String(row.action),
+          verify: String(row.verify),
+        };
+      } else {
+        const original = n.followUpId ? byNote.get(n.followUpId) : n;
+        if (!original) continue;
+        const agent = original.id.startsWith("agent:");
+        if (agent && !tasks.has(original.id)) continue;
+        item = {
+          note,
+          kind: agent ? "跟进结果" : "手记结果",
+          day: beijingDay(new Date(original.createdAt ?? original.time)),
+          action: original.body.slice(0, 320),
+          verify: original.hypothesis?.slice(0, 320) ?? "",
+        };
       }
-      const row = byId.get(n.followUpId!);
-      const kind = n.kind === "复盘" ? "实践结果" : "本人纠正";
-      if (!row || selected.has(kind)) continue;
-      selected.set(kind, {
-        note: "note:" + n.id,
-        kind,
-        day: String(row.day),
-        action: String(row.action),
-        verify: String(row.verify),
-      });
-      if (selected.size === (task ? 3 : 2)) break;
+      const key = hash([n.id, feedbackText(n)]);
+      feedback.push(key);
+      // Previous releases stored a single incompatible digest. Keep their
+      // action until a new feedback event or the next scheduled morning.
+      const fresh = seen
+        ? !seen.has(key)
+        : !!current && n.time > current.updatedAt;
+      candidates.push({ item, fresh });
     }
-    return [...selected.values()];
+    const selected = new Map<Practice["kind"], Practice>();
+    for (const { item } of candidates.sort(
+      (a, b) => Number(b.fresh) - Number(a.fresh),
+    )) {
+      if (!selected.has(item.kind)) selected.set(item.kind, item);
+    }
+    return {
+      practice: [...selected.values()],
+      feedback,
+      review: !!candidates[0]?.fresh,
+    };
   }
-  function inspect(models: Models, todayOnly = false, before = "") {
+  function inspect(
+    models: Models,
+    todayOnly = false,
+    before = "",
+    includeRecaps = !todayOnly,
+  ) {
     const cfg = settings(),
       day = today(),
       enabled = configured(models, cfg);
@@ -247,6 +319,10 @@ export function growthStore(
       status: cfg.version ? "authorize" : "off",
       today: todayOnly && !enabled ? undefined : existing && visible(existing),
       history: history.slice(0, 7).map(visible),
+      recaps:
+        enabled && includeRecaps
+          ? recaps.recent(cfg.goal, todayOnly ? 1 : 4)
+          : [],
       hasMore: history.length > 7,
     };
     if (!enabled) return { view };
@@ -254,11 +330,20 @@ export function growthStore(
       return { view: { ...view, status: "working" as const } };
     if (cfg.failedDay === day)
       return { view: { ...view, status: "error" as const, error: cfg.error } };
+    if (!existing && cfg.attemptDay !== day && now() < morningFor(day))
+      return { view: { ...view, status: "scheduled" as const } };
     const state = read();
-    const signature = snapshot(state, cfg.version);
-    if (existing?.input === signature.input)
+    const { practice, feedback, review } = practiceFor(
+      state,
+      cfg.goal,
+      day,
+      existing,
+    );
+    const switched =
+      existing?.modelVersion && existing.modelVersion !== cfg.version;
+    if (existing && !review && !switched)
       return { view: { ...view, status: "ready" as const } };
-    if (cfg.attemptDay === day && cfg.attempts >= 4) {
+    if (cfg.attemptDay === day && cfg.attempts >= maxAttempts) {
       if (existing) return { view: { ...view, status: "tomorrow" as const } };
       return {
         view: {
@@ -269,9 +354,7 @@ export function growthStore(
         },
       };
     }
-    const review = !!existing && existing.feedback !== signature.feedback;
-    // At most one extra evidence pass and two feedback passes per day's action.
-    if (existing && (review ? existing.reviews >= 2 : existing.revisions >= 1))
+    if (existing && review && !switched && existing.reviews >= 2)
       return { view: { ...view, status: "tomorrow" as const } };
     return {
       view: { ...view, status: "pending" as const },
@@ -281,70 +364,70 @@ export function growthStore(
         state,
         existing,
         review,
-        signature,
+        practice,
+        feedback,
       },
     };
   }
-  let idle = "";
   async function run(models: Models, generate = complete) {
     const cfgNow = settings();
-    if (!cfgNow.version || cfgNow.lease > now() || cfgNow.failedDay === today())
-      return;
+    if (!cfgNow.version || cfgNow.failedDay === today()) return;
+    if (cfgNow.lease > now()) return cfgNow.lease;
     if (!configured(models, cfgNow)) {
       disconnect();
       return;
     }
-    // An inbox insert does not advance workspace.rev. Check both before
-    // deciding the background worker can skip parsing the workspace.
-    const mark = JSON.stringify([
-      cfgNow.rev,
-      today(),
-      db
-        .prepare(
-          "SELECT rev,(SELECT max(seq) FROM inbox) AS seq FROM workspace WHERE id=1",
-        )
-        .get(),
-    ]);
-    if (mark === idle) return;
-    const { view, work } = inspect(models, true);
-    if (!work) {
-      if (view.status === "ready" || view.status === "tomorrow") idle = mark;
-      return;
-    }
-    const { cfg, day, state, existing, review, signature } = work;
+    const { work } = inspect(models, true);
+    if (!work) return;
+    const { cfg, day, state, existing, review, practice, feedback } = work;
+    const input = inputHash(state, cfg.version);
     const claim = randomUUID();
     if (
       !db
         .prepare(
           `UPDATE growth_settings SET claim=?,lease=?,
         attempts=CASE WHEN attemptDay=? THEN attempts+1 ELSE 1 END,attemptDay=?
-        WHERE id=1 AND rev=? AND lease<=? AND (attemptDay<>? OR attempts<4)`,
+        WHERE id=1 AND rev=? AND lease<=? AND (attemptDay<>? OR attempts<?)`,
         )
-        .run(claim, now() + 90000, day, day, cfg.rev, now(), day).changes
+        .run(claim, now() + 90000, day, day, cfg.rev, now(), day, maxAttempts)
+        .changes
     )
       return;
     try {
       const connection = models.active(cfg.version);
       if (!connection) return;
-      const history = entries(day, 7, cfg.goal, day);
+      // A month's last morning may still need the preceding calendar month.
+      // Only the requested period slices and seven recent days enter the prompt.
+      const history = entries(day, existing ? 7 : 62, cfg.goal, day);
+      const windows = existing
+        ? []
+        : recaps.pending(day, cfg.goal, history, state);
       const prompt = growthPrompt(
         state,
         cfg.goal,
         day,
-        history,
+        history.slice(0, 7),
         existing,
-        practiceFor(state, cfg.goal, day),
+        practice,
         review,
+        windows,
+        recaps.recent(cfg.goal),
       );
       const raw = await generate(connection, prompt.messages);
       if (
         !configured(models, cfg) ||
         settings().claim !== claim ||
-        today() !== day ||
-        signature.input !== snapshot(read(), cfg.version).input
+        today() !== day
       )
         return;
-      const judgment = prompt.parse(raw);
+      if (input !== inputHash(read(), cfg.version)) return now() + 1500;
+      const { judgment, reports } = prompt.parse(raw);
+      const reviewed = existing?.reviewed?.slice() ?? [];
+      if (review) {
+        const { note, kind, day: originalDay } = practice[0];
+        if (!reviewed.some((item) => item.note === note))
+          reviewed.push({ note, kind, day: originalDay });
+      }
       const entry: Saved = {
         ...judgment,
         id: existing?.id ?? "growth:" + randomUUID(),
@@ -352,15 +435,35 @@ export function growthStore(
         goal: cfg.goal,
         updatedAt: now(),
         previous: (existing || history[0])?.understanding,
-        ...signature,
-        revisions: (existing?.revisions ?? 0) + Number(!!existing && !review),
+        input,
+        feedback,
+        reviewed,
+        modelVersion: cfg.version,
         reviews: (existing?.reviews ?? 0) + Number(review),
       };
-      db.prepare(
-        `INSERT OR REPLACE INTO growth_days(day,body)
-        SELECT ?,? FROM growth_settings WHERE id=1 AND claim=?`,
-      ).run(day, JSON.stringify(entry), claim);
-      idle = mark;
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const saved = db
+          .prepare(
+            `INSERT OR REPLACE INTO growth_days(day,body)
+          SELECT ?,? FROM growth_settings WHERE id=1 AND claim=?`,
+          )
+          .run(day, JSON.stringify(entry), claim);
+        if (saved.changes) {
+          // Only today's snapshot needs a list of seen feedback fingerprints.
+          if (!existing)
+            db.prepare(
+              `UPDATE growth_days SET body=json_remove(body,'$.feedback')
+            WHERE day=(SELECT max(day) FROM growth_days WHERE day<?)`,
+            ).run(day);
+          for (const { recap, dependencies } of reports)
+            recaps.save(cfg.goal, recap, dependencies);
+        }
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     } catch (error) {
       const message =
         error instanceof ModelError
@@ -387,7 +490,7 @@ export function growthStore(
     const day = today();
     const latest = entries(day, 1, cfg.goal)[0];
     const state = read();
-    const practice = practiceFor(state, cfg.goal, day);
+    const { practice } = practiceFor(state, cfg.goal, day);
     const evidence = retrieve(
       state,
       question + " " + cfg.goal,
@@ -398,6 +501,7 @@ export function growthStore(
       context: {
         goal: cfg.goal,
         previous: summary(latest),
+        recaps: recapContext(recaps.recent(cfg.goal)),
         practice: practiceRefs(practice, evidence),
         sources: promptSources(evidence),
       },
@@ -419,10 +523,21 @@ export function growthStore(
       SELECT d.day FROM growth_days d,json_each(d.body,'$.evidence') e
       WHERE json_extract(e.value,'$.kind') NOT IN ('短读','练习')
         AND json_extract(e.value,'$.id') NOT IN (SELECT value FROM json_each(?))
-    ) RETURNING json_extract(body,'$.understanding') AS text`,
+      ) RETURNING day, json_extract(body,'$.goal') AS goal, json_extract(body,'$.understanding') AS text`,
       )
       .all(JSON.stringify([...present]));
+    recaps.prune(present);
     for (const item of removed) {
+      if (item.day === today()) {
+        db.prepare(
+          `UPDATE growth_settings SET claim='',lease=0,failedDay=?,error=?
+          WHERE goal=? AND version<>''`,
+        ).run(
+          item.day,
+          "今日判断引用的材料已移除。可重试，或等明早重新选材。",
+          item.goal,
+        );
+      }
       db.prepare(
         "UPDATE growth_days SET body=json_remove(body,'$.previous') WHERE json_extract(body,'$.previous')=?",
       ).run(item.text);
@@ -445,7 +560,11 @@ export function growthStore(
     run,
     recall,
     prune,
-    view: (models: Models, todayOnly = false, before = ""): GrowthView =>
-      inspect(models, todayOnly, before).view,
+    view: (
+      models: Models,
+      todayOnly = false,
+      before = "",
+      includeRecaps = !todayOnly,
+    ): GrowthView => inspect(models, todayOnly, before, includeRecaps).view,
   };
 }

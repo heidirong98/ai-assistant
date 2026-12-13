@@ -2,6 +2,12 @@ import { promptSources, retrieve, type Evidence } from "./knowledge";
 import { ModelError } from "./model";
 import { defaultThemes } from "./content";
 import type { State } from "./state";
+import {
+  parseRecap,
+  recapContext,
+  type GrowthRecap,
+  type RecapWindow,
+} from "./growth-recaps";
 
 export type GrowthDay = {
   id: string;
@@ -12,6 +18,7 @@ export type GrowthDay = {
   understanding: string;
   applied?: "复盘" | "纠正";
   previous?: string;
+  incompleteRecap?: boolean;
   reason: string;
   evidence: Evidence[];
   study?: Pick<Evidence, "id" | "kind" | "title"> & { why: string };
@@ -20,7 +27,7 @@ export type GrowthDay = {
 
 export type Practice = Pick<GrowthDay, "day" | "action" | "verify"> & {
   note: string;
-  kind: "本人纠正" | "实践结果" | "跟进结果";
+  kind: "本人纠正" | "实践结果" | "跟进结果" | "手记结果";
 };
 
 export function practiceRefs(practice: Practice[], sources: Evidence[]) {
@@ -50,6 +57,8 @@ export function growthPrompt(
   current?: GrowthDay,
   practice: Practice[] = [],
   review = false,
+  windows: RecapWindow[] = [],
+  recaps: GrowthRecap[] = [],
 ) {
   const prior = history[0];
   const latest = current || prior;
@@ -59,10 +68,15 @@ export function growthPrompt(
         latest &&
         (n.followUpId === latest.id ||
           ((review ||
-            (practice[0]?.kind === "跟进结果" && n.time >= latest.updatedAt)) &&
+            (["跟进结果", "手记结果"].includes(practice[0]?.kind) &&
+              n.time >= latest.updatedAt)) &&
             "note:" + n.id === practice[0]?.note)),
     )
-    .sort((a, b) => b.time - a.time);
+    .sort((a, b) => {
+      const priority = (n: typeof a) =>
+        Number(review && "note:" + n.id === practice[0]?.note);
+      return priority(b) - priority(a) || b.time - a.time;
+    });
   const recent = [...state.notes].sort((a, b) => b.time - a.time)[0];
   const related = [
     latest?.understanding,
@@ -88,9 +102,33 @@ export function growthPrompt(
     "只输出一个 JSON 对象。understanding、reason 为非空短句，各不超过 180 字。evidence 为 2 到 4 个不同的材料 ref 整数。有本人思考或复盘时至少引用一条。",
     '考虑同一目标下最近几次判断的变化。若有一项短读、藏书或练习能解释本次行动的原理，可以增加 "study":{"ref":材料编号,"why":"和行动的具体联系"}。不布置第二个任务。',
     feedback.length ? "必须引用材料 1 里的本人反馈。" : "",
-    current
-      ? '{"understanding":"…","reason":"…","evidence":[1,2]}'
-      : '{"understanding":"…","reason":"…","action":"…","verify":"…","evidence":[1,2]}',
+    recaps.length
+      ? "recaps 是同一目标下的周月回顾，仅作为待核实的线索。结合最新实践判断是否应修正方向。"
+      : "",
+    ...(windows.length
+      ? [
+          "先对 windows 各时间段做回顾，再用这些观察指导今天唯一的行动。每个窗口在同一 JSON 顶层返回同名字段，不能混用日期。",
+          "week 分别写判断变化、反复出现的问题或盲点、下周关注点。month 分别写成长趋势、当前目标是否仍合适及理由、下一阶段的探索方向。给出建议，不能擅自修改目标。",
+          "change、concern、direction 各限 120 字。days 只能引用该窗口输入中的 2 至 4 个不同日期，有本人反馈须引用其中至少一天。仅有一天则只引用该日并说明证据有限。不得把计划、手记结果或另一个跟进的结果当成当天行动已完成。",
+        ]
+      : []),
+    JSON.stringify({
+      understanding: "…",
+      reason: "…",
+      ...(!current ? { action: "…", verify: "…" } : {}),
+      evidence: [1, 2],
+      ...Object.fromEntries(
+        windows.map((w) => [
+          w.kind,
+          {
+            change: "…",
+            concern: "…",
+            direction: "…",
+            days: w.days.slice(0, 2).map(() => "YYYY-MM-DD"),
+          },
+        ]),
+      ),
+    }),
   ].join("\n");
   const data = {
     day,
@@ -101,12 +139,18 @@ export function growthPrompt(
     prior: summary(prior),
     current: summary(current),
     practice: practiceRefs(practice, sources),
+    windows: windows.length
+      ? windows.map(({ kind, from, to, days }) => ({ kind, from, to, days }))
+      : undefined,
+    recaps: recaps.length ? recapContext(recaps) : undefined,
     history: history.slice(1, 7).map(({ day, understanding, action }) => ({
       day,
       understanding,
       action,
     })),
-    feedback: feedback.length ? "材料 1 为最近一次本人反馈" : undefined,
+    feedback: feedback.length
+      ? "材料 1 为本次核对的本人反馈，可能由离线设备补交"
+      : undefined,
     sources: promptSources(sources),
   };
   const messages = [
@@ -164,11 +208,20 @@ export function growthPrompt(
             why: suggestion.why.trim(),
           }
         : undefined;
-    return {
+    const reports = windows.flatMap((w) => {
+      const recap = parseRecap(w, answer[w.kind]);
+      return recap ? [{ recap, dependencies: w.dependencies }] : [];
+    });
+    const judgment = {
       understanding: field("understanding"),
+      incompleteRecap:
+        current?.incompleteRecap ||
+        (reports.length !== windows.length ? true : undefined),
       applied:
         current && feedback[0]
-          ? feedback[0].kind === "复盘" || feedback[0].id.startsWith("agent:")
+          ? feedback[0].kind === "复盘" ||
+            feedback[0].outcome?.trim() ||
+            feedback[0].id.startsWith("agent:")
             ? ("复盘" as const)
             : ("纠正" as const)
           : undefined,
@@ -178,6 +231,7 @@ export function growthPrompt(
       action: current?.action ?? field("action"),
       verify: current?.verify ?? field("verify"),
     };
+    return { judgment, reports };
   }
   return { messages, parse };
 }

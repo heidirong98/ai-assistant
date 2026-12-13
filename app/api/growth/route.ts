@@ -4,10 +4,13 @@ import { store } from "../../../lib/store";
 import { modelFailure, modelStore, ModelError } from "../../../lib/model";
 import { updateGrowth } from "../../../lib/growth-worker";
 
-function view(todayOnly = false, before = "") {
-  return Response.json(store().growth.view(modelStore(), todayOnly, before), {
-    headers: { "Cache-Control": "private, no-store" },
-  });
+function view(todayOnly = false, before = "", includeRecaps = !todayOnly) {
+  return Response.json(
+    store().growth.view(modelStore(), todayOnly, before, includeRecaps),
+    {
+      headers: { "Cache-Control": "private, no-store" },
+    },
+  );
 }
 
 export function GET(r: Request) {
@@ -17,7 +20,8 @@ export function GET(r: Request) {
   const before = params.get("before") || "";
   if (before && !/^\d{4}-\d{2}-\d{2}$/.test(before))
     return modelFailure(new ModelError("请检查查询日期。"));
-  return view(params.get("today") === "1", before);
+  const todayOnly = params.get("today") === "1";
+  return view(todayOnly, before, !todayOnly || params.get("recaps") === "1");
 }
 
 export async function POST(r: Request) {

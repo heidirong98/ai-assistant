@@ -355,6 +355,7 @@ export function Pocket() {
     ready && (tab === 0 || tab === 3),
     s.rev + ":" + (s.inboxCursor || ""),
     true,
+    tab === 3,
   );
   const checking = auth.mode === "loading";
   const [clock, tick] = useState<Date | null>(null);

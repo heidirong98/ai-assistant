@@ -656,13 +656,13 @@ try {
   });
   const growth = () => api("growth");
   const waitForGrowth = async () => {
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 40; i++) {
       const view = await growth();
       if (view.status === "ready") return view;
       assert.notEqual(view.status, "error", view.error);
       await delay(200);
     }
-    assert.fail("等待成长任务超时");
+    assert.fail("成长事件没有在写入后及时处理");
   };
   const initialGrowth = await growth();
   assert.equal(initialGrowth.enabled, false);
@@ -716,6 +716,12 @@ try {
   assert.match(calls.at(-1).body, /私密目标/);
   assert.match(calls.at(-1).body, /私密的暂时判断/);
   assert.equal(enriched.sources.length, 1);
+  await phone({
+    action: "capture",
+    note: { ...note, id: "7".repeat(32), body: "日常随手记下的线索" },
+  });
+  assert.equal((await growth()).status, "ready");
+  assert.equal(calls.length, 8);
   const review = {
     ...note,
     id: "b".repeat(32),
@@ -731,9 +737,35 @@ try {
   assert.match(calls.at(-1).body, /实践后发现是自然预订/);
   await phone({ action: "capture", note: review });
   assert.equal((await growth()).status, "ready");
+  assert.equal(calls.length, 9);
+  const editable = (await api("state")).state;
+  const correction = {
+    ...review,
+    id: "desktop-correction",
+    public: false,
+    kind: "随想",
+    source: "判断纠正",
+    time: Date.now() + 1,
+    body: "纠正后用实际入住衡量",
+  };
+  const saveWorkspace = (state) =>
+    fetch(url, {
+      method: "PUT",
+      headers: finalSession,
+      body: JSON.stringify(state),
+    });
+  const revisedState = { ...editable, notes: [correction, ...editable.notes] };
+  assert.equal((await saveWorkspace(revisedState)).status, 204);
+  const corrected = await waitForGrowth();
+  assert.equal(corrected.today.applied, "纠正");
+  assert.equal(corrected.today.id, current.today.id);
+  assert.equal(corrected.today.verify, current.today.verify);
+  assert.match(calls.at(-1).body, /纠正后用实际入住衡量/);
+  assert.equal((await saveWorkspace(revisedState)).status, 409);
+  assert.equal(calls.length, 10);
   assert.doesNotMatch(
     await (await fetch(publicUrl)).text(),
-    /私密目标|私密的暂时判断|实践后发现|对照订单/,
+    /私密目标|私密的暂时判断|实践后发现|对照订单|纠正后用实际入住衡量/,
   );
   await api("growth", { action: "pause", rev: current.rev });
   await api("chat", { ...ask, growthRev: current.rev }, 409);
@@ -741,7 +773,7 @@ try {
   const pausedDaily = await api("growth?today=1");
   assert.equal(pausedDaily.today, undefined);
   assert.equal(pausedDaily.goal, "");
-  assert.equal(calls.length, 9);
+  assert.equal(calls.length, 10);
   const askAgent = {
     action: "ask",
     q: "查一下自然预订",
@@ -758,7 +790,7 @@ try {
   await api("assistant", { ...askAgent, modelVersion: "stale" }, 409);
   await api("assistant", { ...askAgent, growthRev: current.rev }, 409);
   await api("assistant", { ...askAgent, webQuery: "未授权" }, 400);
-  assert.equal(calls.length, 9);
+  assert.equal(calls.length, 10);
   async function runAssistant(data) {
     const res = await fetch(base + "/api/assistant", post(data, finalSession));
     assert.equal(res.status, 200);
@@ -785,7 +817,7 @@ try {
   assert.equal(assistant.agent.calls, 4);
   assert.equal(assistant.agent.steps.length, 4);
   assert.equal(assistant.sources.length, 1);
-  assert.equal(calls.length, 13);
+  assert.equal(calls.length, 14);
   assert.match(calls.at(-1).body, /实践后发现是自然预订/);
   assert.doesNotMatch(calls.at(-1).body, /私密目标/);
   assert.match(calls.at(-1).body, /server-only-field/);

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GrowthView } from "../lib/growth";
+import { dayMs, morningFor } from "../lib/growth-schedule";
+import { beijingDay } from "../lib/reflections.mjs";
 import { privateFetch } from "./session";
 
 export function useGrowth(
   active: boolean,
   revision: string,
   todayOnly = false,
+  includeRecaps = !todayOnly,
 ) {
   const [view, setView] = useState<GrowthView>();
   const [error, report] = useState("");
@@ -19,7 +22,7 @@ export function useGrowth(
     try {
       const res = await privateFetch(
         todayOnly
-          ? "/api/growth?today=1"
+          ? "/api/growth?today=1" + (includeRecaps ? "&recaps=1" : "")
           : before
             ? "/api/growth?before=" + encodeURIComponent(before)
             : "/api/growth",
@@ -34,7 +37,7 @@ export function useGrowth(
     } catch {
       if (sequence.current === id) report("没有读到成长记录，请刷新重试。");
     }
-  }, [active, todayOnly, before]);
+  }, [active, todayOnly, includeRecaps, before]);
   useEffect(() => {
     if (active) void refresh();
     else {
@@ -51,15 +54,26 @@ export function useGrowth(
     const update = () => {
       if (!document.hidden) void refresh();
     };
-    const timer = setInterval(update, pending ? 2000 : 60000);
+    // Idle pages refresh at the date change or the morning run. A pending
+    // response schedules one status check, never another model request.
+    const now = Date.now();
+    const day = beijingDay(new Date(now));
+    const morning = morningFor(day);
+    const boundary =
+      now < morning ? morning : Date.parse(day + "T00:00:00+08:00") + dayMs;
+    const timer = view?.enabled
+      ? setTimeout(update, pending && !error ? 2000 : boundary - now + 500)
+      : undefined;
     window.addEventListener("focus", update);
+    window.addEventListener("online", update);
     document.addEventListener("visibilitychange", update);
     return () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       window.removeEventListener("focus", update);
+      window.removeEventListener("online", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [active, pending, refresh]);
+  }, [active, pending, refresh, view, error]);
 
   async function change(
     action: "goal" | "enable" | "pause" | "reset" | "retry",

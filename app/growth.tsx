@@ -13,6 +13,7 @@ import type { GrowthDay } from "../lib/growth-prompt";
 import type { Evidence } from "../lib/knowledge";
 import type { Note } from "../lib/state";
 import type { Growth } from "./use-growth";
+import { GrowthRecaps } from "./growth-recaps";
 import styles from "./growth.module.css";
 
 type Props = {
@@ -248,15 +249,20 @@ export function GrowthPanel({
             <RelatedStudy entry={entry} open={open} />
           </>
         )}
+        {view?.status === "scheduled" && (
+          <div className={styles.notice}>
+            今天的行动将在北京时间早上 7 点生成。
+          </div>
+        )}
         {pending && (
           <div className={styles.notice} role="status">
             {entry
-              ? "正在结合新材料重新审视判断…"
+              ? "正在结合反馈重新审视判断…"
               : "正在对照书房里的材料，整理今天的行动…"}
           </div>
         )}
         {view?.status === "tomorrow" && (
-          <div className={styles.notice}>已收到新材料，明天将一起回顾。</div>
+          <div className={styles.notice}>已收到反馈，明早将一起回顾。</div>
         )}
         {(view?.error || growth.error) && (
           <div className={styles.warning} role="alert">
@@ -275,6 +281,7 @@ export function GrowthPanel({
           </div>
         )}
       </section>
+      {detailed && active && view && <GrowthRecaps view={view} />}
       {detailed && view && (view.history.length > 0 || growth.before) && (
         <section className={"box " + styles.history}>
           <h2>
