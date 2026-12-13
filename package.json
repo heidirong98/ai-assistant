@@ -10,7 +10,7 @@
     "build": "next build --webpack",
     "start": "next start -H 127.0.0.1 -p 3210",
     "test": "tsx --test tests/*.test.ts",
-    "check": "tsc --noEmit",
+    "check": "next typegen && tsc --noEmit",
     "smoke": "node tests/smoke.mjs"
   },
   "dependencies": {
