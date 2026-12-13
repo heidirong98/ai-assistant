@@ -2,35 +2,62 @@
   color: var(--ink-1);
   margin-inline: calc(0px - var(--gutter));
 }
+.voyage .play,
+.voyage .play:hover:not(:disabled) {
+  display: block;
+  padding: 0;
+  width: 100%;
+  border: none;
+  background: transparent;
+  transform: none;
+  touch-action: manipulation;
+}
 .sky {
-  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--gutter);
+  color: #775130;
 }
 .river {
   display: block;
   width: 100%;
-  mask-image: linear-gradient(transparent, black 28%, black 83%, transparent);
+  mask-image: linear-gradient(transparent, black 12%, black 85%, transparent);
 }
-.caption,
-.count {
-  color: #3b584f;
-  position: absolute;
-  top: 15px;
-  left: 20px;
-  font: 600 17px var(--serif);
-  letter-spacing: 0.07em;
-}
-.caption span {
-  font-size: 13px;
-  font-weight: 400;
+.caption {
+  font: 600 14px var(--serif);
+  letter-spacing: 0.1em;
 }
 .count {
-  left: auto;
-  right: 18px;
   font: 12px var(--digits);
-  top: 18px;
+}
+.swing {
+  animation: sway 3s ease-in-out infinite alternate;
+}
+.jump {
+  animation: leap 0.75s ease-out;
+}
+@keyframes sway {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+@keyframes leap {
+  30% {
+    transform: translateY(-16px) rotate(-10deg);
+  }
+  63% {
+    transform: translateY(2px) rotate(5deg);
+  }
+  80% {
+    transform: translateY(-3px);
+  }
 }
 .text {
-  padding: 14px var(--gutter) 0;
+  padding: 8px var(--gutter) 0;
   animation: appear 0.45s ease-out;
 }
 .voyage .text h2 {
@@ -89,9 +116,6 @@
 .bob {
   animation: bob 3s ease-in-out infinite alternate;
 }
-.dim {
-  opacity: 0.44;
-}
 .lit {
   animation: light 1.6s both;
 }
@@ -117,10 +141,10 @@
 @keyframes light {
   0%,
   32% {
-    opacity: 0.44;
+    opacity: 0.88;
   }
   65% {
-    transform: scale(1.65);
+    transform: scale(1.18);
     opacity: 1;
   }
   100% {
@@ -186,7 +210,12 @@
 
 @media (max-height: 740px) {
   .river {
-    max-height: 155px;
+    max-width: 324px;
+    margin-inline: auto;
+    mask-image:
+      linear-gradient(transparent, black 12%, black 85%, transparent),
+      linear-gradient(90deg, transparent, black 6%, black 94%, transparent);
+    mask-composite: intersect;
   }
   .text {
     padding-top: 6px;
