@@ -8,6 +8,7 @@ import { openStore } from "../lib/store";
 import { modelStore, type complete } from "../lib/model";
 import { publicProfile } from "../lib/state";
 import { agentTools } from "../lib/agent-tools";
+import { growthPrompt } from "../lib/growth-prompt";
 
 const goal = "在定价项目里分清自然订单和真实增量";
 const plan = {
@@ -88,6 +89,30 @@ function setup(t: TestContext, start = "2026-12-13T15:55:00Z") {
     advance: (ms: number) => (time += ms),
   };
 }
+
+test("首次生成把多方向目标作为私密材料，只按当天节奏选一个可验证的小尝试", (t) => {
+  const { db } = setup(t);
+  const day = "2026-12-13";
+  const state = { ...db.read(), notes: [], pace: 0, day };
+  const directions =
+    "多观察身边的植物。\n\n练习讲好一个故事。\n\n周末试着画画。";
+  for (const [date, minutes] of [
+    [day, 10],
+    ["2026-12-14", undefined],
+  ] as const) {
+    const [rules, data] = growthPrompt(state, directions, date, []).messages;
+    assert.equal(rules.role, "system");
+    assert.doesNotMatch(rules.content, /植物|画画/);
+    assert.match(rules.content, /minutes/);
+    assert.match(rules.content, /未提供.*10 分钟/);
+    assert.match(rules.content, /不.*编造个人经历/);
+    const input = JSON.parse(data.content);
+    assert.equal(input.goal, directions);
+    assert.equal(input.minutes, minutes);
+    assert.ok(input.sources.length >= 2);
+    assert.equal(input.prior, undefined);
+  }
+});
 
 test("默认不调用模型；仅接受绑定目标和模型的单独授权，不能通过工作区或旧页面开启", async (t) => {
   const { db, models, consent, calls, generate } = setup(t);

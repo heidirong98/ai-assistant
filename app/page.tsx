@@ -37,7 +37,6 @@ import {
   Layers,
   Hourglass,
 } from "lucide-react";
-import { ModelSettings } from "./model-settings";
 import { Assistant } from "./assistant";
 import { DueFollowups } from "./assistant-followups";
 import assistantStyles from "./assistant.module.css";
@@ -1458,14 +1457,13 @@ function Study({ username }: { username: string }) {
           {page === 6 && (
             <div className="stack">
               {modelConfig && (
-                <>
-                  <ModelSettings info={modelConfig} changed={setModelConfig} />
-                  <GrowthSettings
-                    growth={growth}
-                    model={modelConfig}
-                    themes={s.themes?.length ? s.themes : defaultThemes}
-                  />
-                </>
+                <GrowthSettings
+                  growth={growth}
+                  model={modelConfig}
+                  onModelChange={setModelConfig}
+                  onFirstRun={() => go(0)}
+                  themes={s.themes?.length ? s.themes : defaultThemes}
+                />
               )}
               <Account username={username} />
               <section className="box settings">

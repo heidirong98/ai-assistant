@@ -7,13 +7,13 @@ import {
   History,
   PenLine,
   Sprout,
-  Target,
 } from "lucide-react";
 import type { GrowthDay } from "../lib/growth-prompt";
 import type { Evidence } from "../lib/knowledge";
 import type { Note } from "../lib/state";
 import type { Growth } from "./use-growth";
 import { GrowthRecaps } from "./growth-recaps";
+import { GrowthGoal } from "./growth-goal";
 import styles from "./growth.module.css";
 
 type Props = {
@@ -211,16 +211,13 @@ export function GrowthPanel({
             {view?.status === "authorize"
               ? "模型已变更。重新授权后，知行才会继续整理你的书房。"
               : view?.goal
-                ? "自动成长已暂停。恢复后会继续围绕你的目标整理证据。"
+                ? online
+                  ? "目标已保存。开启自动成长后，知行会围绕目标整理证据。"
+                  : "目标已保存。接入模型并开启自动成长后，这里会显示今天的行动和依据。"
                 : "写下一个长期目标，让知行把阅读、思考和复盘串起来，每天只挑一件值得验证的事。"}
           </div>
         )}
-        {active && view?.goal && (
-          <div className={styles.goal}>
-            <Target size={15} />
-            {view.goal}
-          </div>
-        )}
+        {active && <GrowthGoal goal={view?.goal} />}
         {active && entry && (
           <>
             <h3 className={styles.action}>{entry.action}</h3>

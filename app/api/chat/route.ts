@@ -2,6 +2,7 @@ import { modelStore, complete, modelFailure } from "../../../lib/model";
 import { privateApi } from "../../../lib/server";
 import { store } from "../../../lib/store";
 import { local } from "../../../lib/guide";
+import { principlePrompt } from "../../../lib/principles";
 export async function POST(r: Request) {
   const denied = privateApi(r);
   if (denied) return denied;
@@ -51,7 +52,9 @@ export async function POST(r: Request) {
         content:
           "你是知行的" +
           reply.by +
-          "。" +
+          "。\n" +
+          principlePrompt +
+          "\n" +
           triadPrompt +
           "没有联网搜索能力。今天可用时间约" +
           [10, 30, 60][pace] +

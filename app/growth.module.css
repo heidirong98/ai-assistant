@@ -41,15 +41,58 @@
   line-height: 1.9;
   margin: 11px 0 0;
 }
-.goal {
+.panel .goal {
   margin-top: 16px;
+}
+.goal {
   gap: 6px;
   align-items: baseline;
-  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .goal svg {
   align-self: flex-start;
   margin-top: 3px;
+}
+.disclosure {
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.disclosure summary {
+  cursor: pointer;
+  color: var(--pine);
+  min-height: 44px;
+  padding: 10px 0;
+}
+.disclosure summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.disclosure summary:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+.disclosure p {
+  white-space: pre-line;
+}
+.disclosure dl {
+  margin: 0 0 16px;
+}
+.disclosure dl > div {
+  display: grid;
+  grid-template-columns: 4em 1fr;
+  gap: 14px;
+  padding: 6px 0;
+}
+.disclosure dt {
+  font-weight: 600;
+  color: var(--pine);
+}
+.disclosure dd {
+  margin: 0;
+}
+.disclosure + .target {
+  margin-top: 4px;
 }
 .action {
   font: 650 clamp(20px, 1.6vw, 25px)/1.55 var(--serif);

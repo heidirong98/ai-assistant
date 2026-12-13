@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { privateFetch } from "./session";
 import { AssistantError, requestAssistant } from "./assistant-stream";
 import {
@@ -109,9 +109,15 @@ type Result = {
 export function ModelSettings({
   info,
   changed,
+  firstRun,
 }: {
   info: ModelInfo;
   changed: (v: ModelInfo) => void;
+  firstRun?: {
+    rev: number;
+    preview: ReactNode;
+    enable: (version: string) => Promise<boolean>;
+  };
 }) {
   const [index, select] = useState(
     info.restricted && !info.baseUrl ? 1 : presetFor(info.baseUrl),
@@ -121,6 +127,14 @@ export function ModelSettings({
   const [key, setKey] = useState("");
   const [job, start] = useState<Job | null>(null);
   const [result, report] = useState<Result | null>(null);
+  const check = useRef<HTMLInputElement>(null);
+  const [permission, grant] = useState<string>();
+  // A connection test is never consent. The optional first run is bound to
+  // the displayed recipient, model and saved goal, and lasts for this form only.
+  const offer = baseUrl.trim() && model.trim() ? firstRun : undefined;
+  const scope = offer && JSON.stringify([index, baseUrl, model, offer.rev]);
+  const activation = permission && permission === scope ? offer : undefined;
+  if (permission && !activation) grant(undefined);
   const provider = providers[index];
   const canReuse = info.hasKey && baseUrl.trim() === info.baseUrl;
   const active = info.enabled;
@@ -201,7 +215,7 @@ export function ModelSettings({
               " ms" +
               (unchanged
                 ? "，已收到模型回复。"
-                : "。点击“保存并启用”后生效，无需重复测试。"),
+                : "。保存后生效，无需重复测试。"),
           });
           return;
         }
@@ -213,6 +227,17 @@ export function ModelSettings({
         setModel(next.model);
         setKey("");
         select(presetFor(next.baseUrl));
+        if (action === "save" && activation) {
+          if (
+            !check.current?.checked ||
+            !(await activation.enable(next.version))
+          )
+            report({
+              error: true,
+              text: "模型已启用，自动成长未开启。请刷新后核对下方的目标和授权。",
+            });
+          return;
+        }
         report({
           connected: action === "save",
           text:
@@ -275,7 +300,9 @@ export function ModelSettings({
           <span>
             {info.source === "invalid"
               ? "无法读取模型配置。请检查地址权限或清除后重新填写。"
-              : "先连接你的模型，再在下方设置长期目标。测试连接不会发送书房内容。"}
+              : firstRun
+                ? "长期目标已保存。测试连接不会发送书房内容。"
+                : "先连接你的模型，再在下方设置长期目标。测试连接不会发送书房内容。"}
           </span>
         )}
         {active && (
@@ -403,6 +430,21 @@ export function ModelSettings({
       <p className="model-help">
         测试只发送一句话，可能产生费用。通过后才能保存。密钥以明文保存在服务端受限文件中，不随笔记导出。变更配置会暂停自动成长。
       </p>
+      {offer && (
+        <div className="model-enroll">
+          <label>
+            <input
+              type="checkbox"
+              ref={check}
+              checked={!!activation}
+              disabled={!!job}
+              onChange={(e) => grant(e.target.checked ? scope : undefined)}
+            />
+            接通后，允许此模型使用已保存的目标与书房资料，立即生成今日行动并开启自动成长
+          </label>
+          {offer.preview}
+        </div>
+      )}
       {result && (
         <div
           className={"model-result " + (result.error ? "error" : "")}
@@ -434,9 +476,13 @@ export function ModelSettings({
         >
           {job === "save"
             ? "正在启用…"
-            : verified
-              ? "保存并启用"
-              : "测试并启用"}
+            : activation
+              ? verified
+                ? "保存并开启自动成长"
+                : "测试并开启自动成长"
+              : verified
+                ? "保存并启用"
+                : "测试并启用"}
         </button>
         {(info.source === "file" || info.source === "invalid") && (
           <button

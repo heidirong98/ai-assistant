@@ -12,6 +12,24 @@ import { setTimeout as delay } from "node:timers/promises";
 const temp = mkdtempSync(join(tmpdir(), "zhixing-test-"));
 const key = "local-smoke-only-credential";
 const calls = [];
+function assertPrinciples(call) {
+  const [rules] = JSON.parse(call.body).messages;
+  assert.equal(rules.role, "system");
+  assert.doesNotMatch(rules.content, /私密目标|仅存本机的笔记/);
+  for (const title of [
+    "感知",
+    "学习",
+    "融通",
+    "内化",
+    "应用",
+    "自我认知",
+    "陪伴",
+  ])
+    assert.ok(
+      rules.content.includes("【" + title + "】"),
+      "缺少行为准则 " + title,
+    );
+}
 const provider = createServer(async (req, res) => {
   let body = "";
   for await (const part of req) body += part;
@@ -397,6 +415,9 @@ try {
   assert.equal(probe.ok, true);
   assert.ok(Number.isFinite(probe.elapsedMs));
   assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(calls[0].body).messages, [
+    { role: "user", content: "请只回复 OK。" },
+  ]);
   assert.doesNotMatch(
     calls[0].body,
     /酒店定价|预订案例|仅供对话的文章|仅存本机的笔记/,
@@ -443,6 +464,7 @@ try {
   );
   assert.equal((await chat(saved.version)).answer, "模拟模型回答");
   assert.equal(calls.length, 2);
+  assertPrinciples(calls[1]);
   assert.match(calls[1].body, /酒店定价/);
   assert.match(calls[1].body, /仅供对话的文章/);
   assert.doesNotMatch(calls[1].body, /仅存本机的笔记/);
@@ -485,6 +507,7 @@ try {
     post({ ...prompt, history: "不外传的记录" }),
   );
   assert.equal(coached.answer, "模拟模型回答");
+  assertPrinciples(calls[3]);
   assert.equal(JSON.parse(calls[3].body).messages[1].content, prompt.text);
   assert.doesNotMatch(
     calls[3].body,
@@ -700,6 +723,7 @@ try {
   assert.equal(past.today.id, current.today.id);
   await api("growth?before=invalid", undefined, 400);
   assert.equal(calls.length, 6);
+  assertPrinciples(calls.at(-1));
   const context = calls.at(-1).body;
   assert.match(context, /私密目标/);
   assert.match(context, /内院私密藏书/);
@@ -713,6 +737,7 @@ try {
   await api("chat", ask);
   assert.doesNotMatch(calls.at(-1).body, /私密目标|仅存本机的笔记/);
   const enriched = await api("chat", { ...ask, growthRev: current.rev });
+  assertPrinciples(calls.at(-1));
   assert.match(calls.at(-1).body, /私密目标/);
   assert.match(calls.at(-1).body, /私密的暂时判断/);
   assert.equal(enriched.sources.length, 1);
@@ -734,6 +759,7 @@ try {
   const revised = await waitForGrowth();
   assert.equal(revised.today.understanding, "我已根据你的反馈修正");
   assert.equal(revised.today.action, current.today.action);
+  assertPrinciples(calls.at(-1));
   assert.match(calls.at(-1).body, /实践后发现是自然预订/);
   await phone({ action: "capture", note: review });
   assert.equal((await growth()).status, "ready");
@@ -818,6 +844,7 @@ try {
   assert.equal(assistant.agent.steps.length, 4);
   assert.equal(assistant.sources.length, 1);
   assert.equal(calls.length, 14);
+  calls.slice(-4).forEach(assertPrinciples);
   assert.match(calls.at(-1).body, /实践后发现是自然预订/);
   assert.doesNotMatch(calls.at(-1).body, /私密目标/);
   assert.match(calls.at(-1).body, /server-only-field/);

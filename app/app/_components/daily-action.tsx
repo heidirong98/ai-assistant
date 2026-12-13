@@ -1,5 +1,6 @@
 import { ArrowRight, ChevronRight, Sprout, PenLine } from "lucide-react";
 import type { Growth } from "../../use-growth";
+import { GrowthGoal } from "../../growth-goal";
 import type { Book } from "./use-book";
 import { articles, courses, type Article } from "../../../lib/content";
 import css from "../mobile.module.css";
@@ -56,7 +57,7 @@ export function DailyAction({
           管理目标
         </a>
       </div>
-      <p className={ui.goal}>{growth.view?.goal}</p>
+      <GrowthGoal goal={growth.view?.goal} />
       {entry && (
         <>
           <h2>{entry.action}</h2>
