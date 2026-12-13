@@ -18,9 +18,7 @@
   padding-bottom: calc(112px + env(safe-area-inset-bottom));
   color: #233d34;
   overflow-wrap: anywhere;
-  background:
-    radial-gradient(ellipse 76% 320px at 87% 4%, #dfeee67d, transparent),
-    var(--ground);
+  background: var(--ground);
   -webkit-tap-highlight-color: transparent;
 }
 .phone h1,

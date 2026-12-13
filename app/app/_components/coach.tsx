@@ -6,12 +6,11 @@ import {
   ArrowLeft,
   RefreshCw,
   ChevronDown,
-  FilePlus2,
+  Import,
   Feather,
   Sparkles,
   X,
   Check,
-  PenLine,
 } from "lucide-react";
 import {
   type dailyFocus,
@@ -27,7 +26,6 @@ import type { ModelInfo } from "../../../lib/model";
 import { privateFetch } from "../../session";
 import { CoachPicker } from "./coach-picker";
 import { TideHeading } from "./tide";
-import { JournalDate } from "./journal-date";
 import { ImportReflections } from "./import-reflections";
 import { post, type Book } from "./use-book";
 import css from "../mobile.module.css";
@@ -297,7 +295,7 @@ function Practice({
   }
   return (
     <section>
-      <TideHeading>
+      <TideHeading clock={clock}>
         {saved
           ? positive
             ? "再试一次，如何？"
@@ -368,7 +366,7 @@ function Practice({
           className={css.primary + " " + ui.full}
           onClick={saved ? review : start}
         >
-          <PenLine size={17} />
+          <Feather size={17} />
           {saved ? "写下复盘" : positive ? "写下复用方法" : "写下我的判断"}
         </button>
       )}
@@ -592,11 +590,10 @@ export function GrowthCoach(props: CoachProps) {
           className={css.link}
           onClick={() => change({ ...view, importing: true })}
         >
-          <FilePlus2 size={17} />
+          <Import size={17} />
           导入日总结
         </button>
       </div>
-      <JournalDate clock={clock} timeZone="Asia/Shanghai" />
       {active ? (
         <Practice
           key={active.note.id}
@@ -605,7 +602,7 @@ export function GrowthCoach(props: CoachProps) {
         />
       ) : (
         <section>
-          <TideHeading>
+          <TideHeading clock={clock}>
             {completed ? "今天，先到这里。" : "今天，有什么想法？"}
           </TideHeading>
           {completed ? (

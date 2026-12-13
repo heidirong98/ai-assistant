@@ -1,45 +1,70 @@
 .journal {
-  padding-top: 8px;
+  --pine: #203e39;
+  --dim: #72736c;
+  padding-top: 4px;
 }
 .journal h1 {
-  font-size: 24px;
+  font-size: 21px;
+  letter-spacing: 0.08em;
+  color: #202e29;
 }
-
-.journal > time {
-  margin: clamp(26px, 4.5dvh, 46px) 0 7px;
+.journal > div:first-child button {
+  font-size: 13px;
+  font-weight: 450;
+  color: #4e5851;
 }
 .tide {
   position: relative;
-  margin-inline: calc(-1 * var(--gutter));
-  padding: 0 var(--gutter) min(20vw, 112px);
-  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: min(53vw, 268px);
+  margin: 12px 0 18px;
+  border-bottom: 1px solid #dfdfd6;
 }
-.tide svg {
+.tide::after {
+  content: "";
   position: absolute;
-  inset: auto 0 0;
-  width: 100%;
-  z-index: -1;
-  pointer-events: none;
+  width: 51%;
+  aspect-ratio: 1;
+  right: -4%;
+  top: 50%;
+  transform: translateY(-50%);
+  background: url(/mobile/ink.webp) center/contain no-repeat;
+}
+.tide > time {
+  margin: 0 0 14px;
+  font-size: 12px;
+  letter-spacing: 0.13em;
+  color: #766e60;
+}
+.tide > time span {
+  font-size: 12px;
+  color: inherit;
 }
 .journal .heading {
-  font-size: clamp(22px, 6.9vw, 32px);
-  line-height: 1.4;
-  letter-spacing: 0.03em;
+  font-size: clamp(24px, 7.55vw, 39px);
+  line-height: 1.43;
+  font-weight: 600;
+  color: #182b26;
+  letter-spacing: 0.035em;
   text-wrap: balance;
-  max-width: 78%;
+  max-width: 55%;
 }
-
 .journal .intro {
   margin: 28px 0 26px;
 }
 .journal .past {
-  margin: 26px 0;
-  border-left: 2px solid #c9b69c;
-  padding-left: 16px;
+  margin: 24px 0 0;
 }
-.thread {
-  margin-top: 12px;
-  position: relative;
+.journal .full {
+  background: #1c3833;
+  border-radius: 9px;
+  font-size: 15px;
+  letter-spacing: 0.07em;
+  min-height: 50px;
+  box-shadow: none;
+  gap: 10px;
 }
 .meta {
   min-height: 44px;
@@ -74,41 +99,10 @@
 .trace[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
-.thread .origin,
 .thread .past {
-  padding-left: 20px;
-  position: relative;
-  border: 0;
-  margin: 0;
-}
-.thread .origin:not(:last-child) {
-  padding-bottom: 26px;
-}
-.thread .origin:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 30px;
-  bottom: -4px;
-  width: 1px;
-  background: linear-gradient(#8cb2a6, #cfb59d);
-}
-.thread .origin::before,
-.thread .past::before {
-  content: "";
-  position: absolute;
-  left: 1px;
-  top: 19px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--pine);
-  box-shadow: 0 0 0 3px #dfebe5;
-}
-.thread .past::before {
-  top: 10px;
-  background: var(--ground);
-  box-shadow: 0 0 0 1px #ab714b;
+  margin: 24px 0 0;
+  border-left: 1px solid #b6aa92;
+  padding-left: 16px;
 }
 .journal .intro,
 .origin p,
@@ -122,6 +116,9 @@
 }
 
 .origin > p {
+  color: #26342f;
+  font-size: 17px;
+  line-height: 1.75;
   margin-top: 0;
 }
 .origin p,
@@ -135,11 +132,11 @@
 }
 
 .past p {
-  font: 16px/1.85 var(--serif);
+  font: 16px/1.8 var(--serif);
   color: #506054;
 }
 .past small {
-  color: #8e5a39;
+  color: #846948;
 }
 .expand {
   padding: 4px 6px;
@@ -148,8 +145,8 @@
 }
 .question {
   font: 650 clamp(19px, 5vw, 22px)/1.6 var(--serif);
-  color: #1a4034;
-  margin: clamp(25px, 4.6dvh, 44px) 0 16px;
+  color: #172b26;
+  margin: clamp(28px, 5dvh, 48px) 0 17px;
   text-wrap: balance;
 }
 .links,
@@ -365,30 +362,31 @@
     padding-top: 0;
   }
 
-  .journal > time {
-    margin: 12px 0 3px;
-  }
   .tide {
-    padding-bottom: 47px;
+    min-height: 124px;
+    margin: 0 0 8px;
   }
-  .tide svg {
-    height: 92px;
-    mask-image: linear-gradient(to right, transparent, black 45%);
-    width: auto;
-    left: auto;
+  .tide::after {
+    width: min(49%, 124px);
+    right: 0;
   }
-  .thread {
-    margin-top: 0;
+  .tide > time {
+    margin-bottom: 6px;
   }
-  .thread .origin:not(:last-child) {
-    padding-bottom: 15px;
+  .journal .heading {
+    font-size: min(7vw, 27px);
+    line-height: 1.32;
+  }
+  .thread .past {
+    margin-top: 14px;
   }
   .origin p,
   .past p {
     line-height: 1.65;
   }
   .question {
-    margin: 18px 0 8px;
+    margin: 16px 0 8px;
+    font-size: 18px;
   }
   .links {
     margin-top: 0;
@@ -401,9 +399,8 @@
   .trace span {
     gap: 2px;
   }
-  .thread .origin,
   .thread .past {
-    padding-left: 16px;
+    padding-left: 12px;
   }
   .actions {
     gap: 6px 10px;
