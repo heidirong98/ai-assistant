@@ -35,6 +35,7 @@ import type { Note, State } from "../../../lib/state";
 import { useBook, type Book } from "./use-book";
 import { useGrowth } from "../../use-growth";
 import { TodayLink } from "./daily-action";
+import { DueFollowups } from "../../assistant-followups";
 import { GrowthCoach, type GrowthView } from "./coach";
 import { Emblem } from "./emblem";
 import { JournalDate } from "./journal-date";
@@ -545,6 +546,13 @@ export function Pocket() {
             {tab === 0 && (
               <div className={css.stack}>
                 {ready && <TodayLink growth={daily} go={() => go(3)} />}
+                {ready && clock && (
+                  <DueFollowups
+                    notes={s.notes}
+                    now={clock}
+                    open={() => go(3, { assistant: true })}
+                  />
+                )}
                 <div
                   className={
                     reading ? css.welcome : `${css.welcome} ${css.illustrated}`
@@ -742,11 +750,13 @@ export function Pocket() {
                   filterBy("全部");
                   go(
                     3,
-                    note.followUpId
-                      ? {}
-                      : ["问题", "观点", "节奏"].includes(note.kind)
-                        ? { id: note.id }
-                        : { archive: true },
+                    note.followUpId?.startsWith("agent:")
+                      ? { assistant: true }
+                      : note.followUpId
+                        ? {}
+                        : ["问题", "观点", "节奏"].includes(note.kind)
+                          ? { id: note.id }
+                          : { archive: true },
                   );
                 }}
               />

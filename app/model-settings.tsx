@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { privateFetch } from "./session";
+import { AssistantError, requestAssistant } from "./assistant-stream";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -14,6 +15,58 @@ import {
 } from "lucide-react";
 import type { ModelInfo } from "../lib/model";
 import "./model-settings.css";
+
+function ToolCheck({
+  version,
+  disabled = false,
+}: {
+  version: string;
+  disabled?: boolean;
+}) {
+  const controller = useRef<AbortController | null>(null);
+  const [status, show] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => () => controller.current?.abort(), []);
+  async function check() {
+    if (controller.current) return;
+    controller.current = new AbortController();
+    setWaiting(true);
+    show("");
+    try {
+      await requestAssistant(
+        { action: "probe", modelVersion: version },
+        controller.current.signal,
+      );
+      show("测试通过，当前模型能调用工具并读回结果。");
+    } catch (e) {
+      show(
+        e instanceof AssistantError
+          ? e.message
+          : "测试中断，请检查连接后重试。",
+      );
+    } finally {
+      controller.current = null;
+      setWaiting(false);
+    }
+  }
+  return (
+    <div className="model-tools">
+      <button
+        type="button"
+        disabled={disabled || waiting}
+        className="link"
+        onClick={check}
+      >
+        <PlugZap size={15} />
+        {waiting ? "正在验证…" : "测试工具调用"}
+      </button>
+      <small>
+        用随机标记验证多步助手，最多调用两次模型，可能计费。不发送书房内容。
+      </small>
+      {status && <p role="status">{status}</p>}
+    </div>
+  );
+}
 
 const providers = [
   { name: "自定义", icon: Settings2, baseUrl: "", model: "", link: "" },
@@ -196,6 +249,7 @@ export function ModelSettings({
         <p className="model-help">
           此实例显式启用了只读模式（ZHIXING_MODEL_MODE=env）。如需在网页配置，请在服务端取消该设置后重启。
         </p>
+        {active && <ToolCheck key={info.version} version={info.version} />}
       </section>
     );
   }
@@ -395,6 +449,9 @@ export function ModelSettings({
           </button>
         )}
       </div>
+      {unchanged && (
+        <ToolCheck key={info.version} version={info.version} disabled={!!job} />
+      )}
     </section>
   );
 }

@@ -20,7 +20,7 @@ export type GrowthDay = {
 
 export type Practice = Pick<GrowthDay, "day" | "action" | "verify"> & {
   note: string;
-  kind: "本人纠正" | "实践结果";
+  kind: "本人纠正" | "实践结果" | "跟进结果";
 };
 
 export function practiceRefs(practice: Practice[], sources: Evidence[]) {
@@ -58,7 +58,9 @@ export function growthPrompt(
       (n) =>
         latest &&
         (n.followUpId === latest.id ||
-          (review && "note:" + n.id === practice[0]?.note)),
+          ((review ||
+            (practice[0]?.kind === "跟进结果" && n.time >= latest.updatedAt)) &&
+            "note:" + n.id === practice[0]?.note)),
     )
     .sort((a, b) => b.time - a.time);
   const recent = [...state.notes].sort((a, b) => b.time - a.time)[0];
@@ -166,7 +168,7 @@ export function growthPrompt(
       understanding: field("understanding"),
       applied:
         current && feedback[0]
-          ? feedback[0].kind === "复盘"
+          ? feedback[0].kind === "复盘" || feedback[0].id.startsWith("agent:")
             ? ("复盘" as const)
             : ("纠正" as const)
           : undefined,

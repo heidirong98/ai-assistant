@@ -33,6 +33,21 @@ export function openStore(path: string, now: () => number = Date.now) {
     reminders: reminderStore(db),
     growth,
     read,
+    // Check the workspace and pending phone captures together, without
+    // deserializing the entire library between model and tool calls.
+    isCurrent(state: State) {
+      const row = db
+        .prepare(
+          `SELECT rev,
+        (SELECT id FROM inbox WHERE note IS NOT NULL ORDER BY seq DESC LIMIT 1) AS cursor
+        FROM workspace WHERE id=1`,
+        )
+        .get();
+      return (
+        row?.rev === state.rev &&
+        (row.cursor ?? undefined) === state.inboxCursor
+      );
+    },
     write(s: State) {
       const { inboxCursor, ...snapshot } = s;
       db.exec("BEGIN IMMEDIATE");

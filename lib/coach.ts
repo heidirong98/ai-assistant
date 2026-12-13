@@ -86,6 +86,7 @@ export function dayOf(n: Note) {
 function eligible(n: Note) {
   return (
     !n.public &&
+    !n.checkOn &&
     n.kind !== "复盘" &&
     !!n.body.trim() &&
     (!!n.signal || ["节奏", "问题", "观点"].includes(n.kind))

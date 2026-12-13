@@ -9,7 +9,7 @@ export function chatId(m: Message) {
 
 export type Evidence = {
   id: string;
-  kind: "思考" | "复盘" | "藏书" | "短读" | "练习" | "推演";
+  kind: "思考" | "复盘" | "藏书" | "短读" | "练习" | "推演" | "跟进";
   title: string;
   excerpt: string;
 };
@@ -65,7 +65,12 @@ function documents(s: State) {
     const day = new Date(n.time);
     docs.push({
       id: "note:" + n.id,
-      kind: n.kind === "复盘" ? "复盘" : "思考",
+      kind:
+        n.kind === "复盘"
+          ? "复盘"
+          : n.checkOn && !n.outcome?.trim()
+            ? "跟进"
+            : "思考",
       title: n.title || n.body.slice(0, 42),
       time: n.time,
       fields: [
@@ -78,7 +83,7 @@ function documents(s: State) {
           .filter(Boolean)
           .join(" · "),
         n.body,
-        n.hypothesis && "原假设：" + n.hypothesis,
+        n.hypothesis && (n.checkOn ? "验证标准：" : "原假设：") + n.hypothesis,
         n.outcome && "实际结果：" + n.outcome,
         n.takeaway && "定见：" + n.takeaway,
       ].filter((x): x is string => !!x),
@@ -89,6 +94,9 @@ function documents(s: State) {
     });
   }
   for (const m of s.chat) {
+    // Local searches merely quote existing material. Re-indexing those
+    // excerpts as separate evidence would amplify an old search on every run.
+    if (m.agent?.calls === 0) continue;
     docs.push({
       id: chatId(m),
       kind: "推演",
@@ -112,15 +120,26 @@ function terms(text: string) {
   return words;
 }
 
+export function searchEvidence(
+  state: State,
+  query: string,
+  pinned: string[] = [],
+  kind?: string,
+) {
+  return retrieve(state, query, pinned, "", { kind });
+}
+
 export function retrieve(
   s: State,
   query: string,
   pinned: string[] = [],
   related = "",
+  strict?: { kind?: string },
 ): Evidence[] {
   const words = terms(query);
   const hints = terms(related);
   function score(text: string) {
+    if (!words.size && !hints.size) return 0;
     let matches = 0,
       secondary = 0;
     for (const word of terms(text)) {
@@ -161,14 +180,22 @@ export function retrieve(
         .slice(0, 2)
     : [];
   const ranked = docs
+    .filter((doc) => !strict?.kind || doc.kind === strict.kind)
     .map((doc) => ({
       doc,
       rank:
         score(doc.title) * 2 +
         score(doc.fields.join(" ")) +
-        (doc.touched ? 2 : 0),
+        (doc.touched && !strict ? 2 : 0),
     }))
-    .sort((a, b) => b.rank - a.rank || (b.doc.time ?? 0) - (a.doc.time ?? 0));
+    .sort(
+      (a, b) =>
+        (strict
+          ? Number(a.doc.kind === "推演") - Number(b.doc.kind === "推演")
+          : 0) ||
+        b.rank - a.rank ||
+        (b.doc.time ?? 0) - (a.doc.time ?? 0),
+    );
   const hits = new Map<string, Evidence>();
   function add(doc?: Document) {
     if (!doc || hits.has(doc.id) || hits.size >= 16) return;
@@ -180,9 +207,13 @@ export function retrieve(
     hits.set(id, { id, kind, title, excerpt });
   }
   for (const id of pinned.slice(0, 4)) add(index.get(id));
+  if (strict) {
+    for (const { doc, rank } of ranked) if (rank > 0) add(doc);
+    return [...hits.values()];
+  }
   // Diversify matching evidence. Only built-in material can serve as a
   // fallback for an empty workspace.
-  for (const kind of ["思考", "复盘", "藏书", "短读", "练习", "推演"])
+  for (const kind of ["思考", "复盘", "藏书", "短读", "练习", "推演", "跟进"])
     add(
       ranked.find(
         ({ doc, rank }) =>
@@ -201,6 +232,28 @@ export function retrieve(
     if (doc.links?.some((id) => hits.has(id))) add(doc);
   for (const { doc, rank } of ranked) if (rank > 0) add(doc);
   return [...hits.values()];
+}
+
+// Only resolve a source already returned by this request's numbered registry.
+export function readEvidence(state: State, source: Evidence, offset: number) {
+  const docs = documents(state);
+  const found = docs.find((d) => d.id === source.id);
+  if (!found) return;
+  const text = found.fields.join("\n");
+  const linked = docs
+    .filter((d) => found.links?.includes(d.id) || d.links?.includes(found.id))
+    .slice(0, 3);
+  const end = offset + 1800;
+  return {
+    section: text.slice(offset, end),
+    next: end < text.length ? end : undefined,
+    linked: linked.map(({ id, title, kind, fields }) => ({
+      id,
+      title,
+      kind,
+      excerpt: fields.join("\n").slice(0, 480),
+    })),
+  };
 }
 
 export function promptSources(sources: Evidence[]) {

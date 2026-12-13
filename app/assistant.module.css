@@ -1,0 +1,423 @@
+.stack,
+.card,
+.proposal,
+.well,
+.exchange,
+.task {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  width: min(100%, 980px);
+  margin: 0 auto;
+}
+.modes,
+.row,
+.actions,
+.bar,
+.options,
+.prompts,
+.meta,
+.context,
+.proposal > b,
+.date,
+.due {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.modes {
+  padding: 4px;
+  background: #eeefe9;
+  border-radius: 12px;
+  width: fit-content;
+  gap: 2px;
+}
+.modes button {
+  padding: 8px 17px;
+  color: #516258;
+  font-size: 14px;
+  border-radius: 9px;
+}
+.modes button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 5px #17352a12;
+  color: var(--pine);
+  font-weight: 600;
+}
+.row,
+.bar {
+  justify-content: space-between;
+}
+.card,
+.due {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: clamp(18px, 2.2vw, 30px);
+  background: var(--surface, #fffefa);
+}
+.compose {
+  background: linear-gradient(145deg, #f6faf4 0%, #fffefa 62%);
+  border-color: #dae4d9;
+  scroll-margin-block: 80px;
+}
+.card .heading {
+  font-family: var(--serif);
+  font-weight: 650;
+  font-size: 20px;
+  color: var(--ink);
+}
+.compose .heading {
+  font-size: clamp(22px, 2vw, 28px);
+}
+.model,
+.link,
+.subtle,
+.date,
+.prompts button,
+.option,
+.trace summary,
+.card summary,
+.secondary,
+.primary,
+.stop,
+.context button {
+  color: var(--pine);
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+}
+.link,
+.model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+}
+.link:hover,
+.model:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.model,
+.date {
+  font-weight: 550;
+  font-size: 13px;
+}
+.model {
+  padding: 4px 11px;
+  background: #e4eee5;
+  border-radius: 12px;
+}
+.muted,
+.disclosure,
+.meta,
+.subtle,
+.web span,
+.steps {
+  color: #5b6b61;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.compose .muted,
+.compose .goal {
+  margin-top: 8px;
+}
+.compose .goal {
+  color: var(--pine);
+  font-size: 14px;
+}
+.well {
+  margin-top: 18px;
+  border: 1px solid #d5ddd4;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 3px 9px #17261404;
+}
+.well:focus-within {
+  border-color: #7caa95;
+  box-shadow: 0 0 0 3px #215b4c0d;
+}
+.well textarea {
+  display: block;
+  border: 0;
+  outline: 0;
+  resize: vertical;
+  line-height: 1.8;
+  padding: 16px 18px 6px;
+  font-size: 16px;
+  background: transparent;
+  min-height: 92px;
+}
+.well textarea:focus-visible {
+  outline: 0;
+}
+.web {
+  padding: 6px 16px;
+}
+.web input {
+  font-size: 14px;
+  padding: 10px 12px;
+  margin-bottom: 4px;
+}
+.bar {
+  padding: 10px 14px 14px;
+  gap: 8px;
+}
+.options,
+.prompts {
+  gap: 8px;
+}
+.option,
+.secondary,
+.stop,
+.primary {
+  font-weight: 550;
+  min-height: 38px;
+  border-radius: 10px;
+  padding: 7px 12px;
+}
+.option {
+  background: #f5f5f1;
+  color: #4c5c52;
+  font-size: 13px;
+}
+.option[aria-pressed="true"],
+.secondary {
+  background: #e4efe6;
+  color: #194f3f;
+}
+.stack .primary,
+.stack .primary:hover:not(:disabled) {
+  background: var(--pine);
+  color: white;
+  padding-inline: 17px;
+}
+.stack .primary:hover:not(:disabled) {
+  background: #184537;
+}
+.stop {
+  color: #993e2e;
+  background: #f9eee9;
+}
+.disclosure {
+  margin-top: 12px;
+}
+.prompts {
+  margin-top: 9px;
+  gap: 4px 18px;
+}
+.prompts button {
+  font-size: 13px;
+  min-height: 36px;
+  gap: 2px;
+}
+.context {
+  margin-top: 10px;
+}
+.context button {
+  padding: 6px 10px;
+  background: #f0ede4;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #704826;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.compose .notice,
+.live {
+  margin-top: 12px;
+  border-left: 2px solid var(--pine);
+  padding: 4px 0 4px 12px;
+  font-size: 14px;
+}
+.subtle {
+  min-height: 34px;
+}
+.exchange,
+.task {
+  padding: 20px 0;
+  scroll-margin: 72px;
+}
+.exchange + .exchange,
+.task + .task,
+.task + details {
+  border-top: 1px solid var(--line);
+}
+.exchange:last-child,
+.task:last-child {
+  padding-bottom: 0;
+}
+.question {
+  font-weight: 600;
+  white-space: pre-wrap;
+  font-size: 17px;
+  line-height: 1.65;
+}
+.meta {
+  gap: 4px 12px;
+  margin: 8px 0 12px;
+}
+.meta b {
+  color: var(--pine);
+  font-weight: 550;
+}
+.exchange .answer,
+.task p,
+.proposal p {
+  white-space: pre-wrap;
+  line-height: 1.85;
+}
+.sources {
+  display: flex;
+  gap: 0 14px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.sources > div {
+  max-width: 100%;
+}
+.sources .link,
+.sources summary {
+  font-size: 13px;
+}
+.trace {
+  margin: 10px 0 6px;
+}
+.card summary {
+  cursor: pointer;
+  min-height: 36px;
+  line-height: 1.7;
+  padding: 6px 0;
+}
+.steps {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  list-style: none;
+  padding: 0;
+}
+.steps li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.steps li > span {
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--pine);
+  border-radius: 50%;
+  width: 22px;
+  flex: none;
+}
+.steps b {
+  font-weight: 550;
+  color: var(--ink);
+  margin-right: 6px;
+}
+.proposal {
+  background: #f5f8f1;
+  padding: 16px 18px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.proposal > b,
+.date {
+  font-size: 13px;
+  color: var(--pine);
+}
+.proposal p,
+.task p {
+  margin: 7px 0;
+}
+.secondary,
+.actions {
+  margin-top: 10px;
+}
+.secondary {
+  border: 1px solid #d6e4d9;
+}
+.actions {
+  gap: 18px;
+}
+.task .observation {
+  border-left: 2px solid #cedccc;
+  padding-left: 12px;
+  margin-top: 12px;
+}
+.due {
+  color: var(--pine);
+  text-align: left;
+  flex-wrap: nowrap;
+  width: 100%;
+  font-size: 14px;
+  padding: 16px;
+}
+.due span {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.due b {
+  display: block;
+  font-weight: 600;
+}
+@media (max-width: 650px) {
+  .stack {
+    gap: 12px;
+  }
+  .modes button {
+    padding-inline: 10px;
+  }
+  .card {
+    padding: 16px;
+  }
+  .well textarea {
+    padding: 12px;
+  }
+  .bar {
+    padding: 8px;
+    gap: 6px;
+  }
+  .options {
+    gap: 4px;
+  }
+  .option,
+  .primary,
+  .secondary,
+  .stop {
+    padding-inline: 9px;
+    min-height: 40px;
+  }
+  .stack .primary,
+  .stack .primary:hover:not(:disabled) {
+    padding-inline: 12px;
+  }
+  .prompts {
+    gap: 0 10px;
+  }
+  .meta,
+  .disclosure {
+    font-size: 12px;
+  }
+  .steps div > span {
+    display: block;
+  }
+  .proposal {
+    padding: 12px;
+  }
+  .link {
+    min-height: 40px;
+  }
+}

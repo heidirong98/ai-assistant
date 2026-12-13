@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { articles, courses } from "../lib/content";
 import { initial, type State } from "../lib/state";
-import { retrieve, promptSources } from "../lib/knowledge";
+import { retrieve, promptSources, searchEvidence } from "../lib/knowledge";
 
 const book: State = {
   ...initial,
@@ -65,6 +65,35 @@ const book: State = {
     },
   ],
 };
+
+test("助手检索优先展示原始记录，不把本机摘录再次当作新证据", () => {
+  const state: State = {
+    ...book,
+    chat: [
+      {
+        question: "自然订单",
+        answer: "本机检索的摘录",
+        by: "本机检索",
+        agent: {
+          id: "f5e01d29-e288-4031-aca7-15f21b5164f5",
+          calls: 0,
+          steps: [],
+          time: 20,
+        },
+      },
+      ...Array.from({ length: 20 }, (_, i) => ({
+        question: "自然订单",
+        answer: "旧回答 " + i,
+        by: "助手",
+      })),
+    ],
+  };
+  const hits = searchEvidence(state, "自然订单");
+  assert.equal(hits[0].kind, "复盘");
+  assert.ok(hits.some((item) => item.kind === "推演"));
+  assert.doesNotMatch(JSON.stringify(hits), /本机检索的摘录/);
+  assert.deepEqual(searchEvidence(state, "xyzzy"), []);
+});
 
 test("从全库找出久远的反例、关联复盘、私人藏书、内置选读、练习和推演", () => {
   const hits = retrieve(book, "酒店折扣与补贴是否带来新增订单？");

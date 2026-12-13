@@ -209,3 +209,22 @@
     font-size: 12px;
   }
 }
+.model-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+.model-tools button {
+  min-height: 38px;
+}
+.model-tools small {
+  color: #5c6b61;
+}
+.model-tools p {
+  flex-basis: 100%;
+  font-size: 14px;
+}

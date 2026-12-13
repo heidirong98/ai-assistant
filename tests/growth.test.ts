@@ -173,6 +173,41 @@ test("并发检查与重启只生成一个行动；复盘修正判断、保留�
   assert.equal(after.today?.previous, "学会主动找基线了");
   assert.notEqual(after.today?.id, before.id);
 });
+test("助手跟进的实测结果连同原行动和判据进入成长复盘，保留今日行动", async (t) => {
+  const { db, models, consent, generate, calls, feedback, advance } = setup(t);
+  const id = "agent:6042cdee-54f8-4100-84be-d176f7130c20";
+  const action = "选两家相邻门店核实新增订单";
+  const verify = "两家都要报告取消后的净值";
+  db.inbox.append({
+    id,
+    kind: "问题",
+    body: action,
+    hypothesis: verify,
+    source: "助手跟进",
+    public: false,
+    time: Date.parse("2026-12-12T16:00:00Z"),
+    checkOn: "2026-12-14",
+  });
+  db.growth.configure(consent, models);
+  await db.growth.run(models, generate);
+  // First spend the ordinary new-material pass. A result should still be reviewed.
+  feedback("other", "整理门店名单", "随想");
+  await db.growth.run(models, generate);
+  feedback(id, "两店扣去取消后各只多一单");
+  await db.growth.run(models, generate);
+  assert.equal(calls.length, 3);
+  const updated = db.growth.view(models).today!;
+  assert.equal(updated.applied, "复盘");
+  assert.equal(updated.action, plan.action);
+  assert.match(updated.evidence[0].excerpt, /扣去取消/);
+  const data = JSON.parse(calls[2].split("\n").at(-1)!);
+  assert.deepEqual(data.practice, [
+    { kind: "跟进结果", day: "2026-12-13", action, verify, ref: 1 },
+  ]);
+  advance(6 * 60 * 1000);
+  await db.growth.run(models, generate);
+  assert.match(calls[3], /扣去取消/);
+});
 test("伪造来源、无依据的回答和非 JSON 不写入判断，不循环扣费，可主动重试", async (t) => {
   const { db, models, consent, generate } = setup(t);
   assert.ok(db.growth);

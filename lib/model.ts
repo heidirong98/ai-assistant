@@ -20,7 +20,7 @@ export type ModelInfo = {
   hasKey: boolean;
   envAvailable: boolean;
 };
-type Connection = { baseUrl: string; model: string; key: string };
+export type Connection = { baseUrl: string; model: string; key: string };
 type Snapshot = { info: ModelInfo; key: string; useEnvKey: boolean };
 export class ModelError extends Error {
   constructor(
@@ -295,17 +295,75 @@ const messagesByStatus: Record<number, string> = {
   404: "未找到接口或模型，请确认 API 地址与模型 ID。",
   429: "请求频率过高或额度不足，请稍后重试并检查用量。",
 };
-export async function complete(
+export type ToolSpec = {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+};
+export type ToolCall = {
+  type: "function";
+  id: string;
+  function: { name: string; arguments: string };
+};
+type AssistantMessage = {
+  role: "assistant";
+  content: string | null;
+  tool_calls?: ToolCall[];
+  reasoning_content?: string;
+};
+export type ModelMessage =
+  | { role: "system" | "user"; content: string }
+  | AssistantMessage
+  | { role: "tool"; tool_call_id: string; content: string };
+
+function readCalls(value: unknown): ToolCall[] {
+  const invalid = new ModelError("模型返回了无效的工具调用，未执行。", 502);
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > 8) throw invalid;
+  const ids = new Set<string>();
+  return value.map((item) => {
+    const fn = item?.function;
+    if (
+      item?.type !== "function" ||
+      typeof item.id !== "string" ||
+      !item.id.trim() ||
+      item.id.length > 256 ||
+      ids.has(item.id) ||
+      typeof fn?.name !== "string" ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(fn.name) ||
+      typeof fn.arguments !== "string" ||
+      fn.arguments.length > 4096
+    )
+      throw invalid;
+    ids.add(item.id);
+    return {
+      type: "function",
+      id: item.id,
+      function: { name: fn.name, arguments: fn.arguments },
+    };
+  });
+}
+
+export async function modelStep(
   connection: Connection,
-  messages: { role: "user" | "system"; content: string }[],
-  request: typeof fetch = fetch,
-) {
+  messages: ModelMessage[],
+  tools: ToolSpec[],
+  {
+    request = fetch,
+    signal,
+  }: { request?: typeof fetch; signal?: AbortSignal } = {},
+): Promise<AssistantMessage> {
+  const timeout = AbortSignal.timeout(45000);
   try {
+    signal?.throwIfAborted();
     const res = await request(connection.baseUrl + "/chat/completions", {
       method: "POST",
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(45000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + connection.key,
@@ -313,11 +371,17 @@ export async function complete(
       body: JSON.stringify({
         model: connection.model,
         messages,
+        tools: tools.length ? tools : undefined,
         stream: false,
       }),
     });
     if (!res.ok) {
       await res.body?.cancel();
+      if (tools.length && [400, 422].includes(res.status))
+        throw new ModelError(
+          "模型拒绝了工具请求。请检查模型兼容性或切换到快速问答。",
+          502,
+        );
       throw new ModelError(
         messagesByStatus[res.status] || "模型服务暂时不可用，请稍后重试。",
         502,
@@ -327,17 +391,108 @@ export async function complete(
       if (error instanceof SyntaxError) return null;
       throw error;
     });
-    const answer = json?.choices?.[0]?.message?.content;
+    signal?.throwIfAborted();
+    const choice = json?.choices?.[0];
+    if (choice?.finish_reason === "length")
+      throw new ModelError("模型回复被截断，未保存。请缩小问题范围。", 502);
+    const message = choice?.message;
+    const answer = message?.content;
+    const calls = readCalls(message?.tool_calls);
+    if (calls.length) {
+      if (!tools.length)
+        throw new ModelError("模型未在本轮内完成回答，请缩小问题范围。", 502);
+      // Some adapters require this field back on the next tool step. It stays
+      // in this request's server-side conversation, never in a saved response.
+      return {
+        role: "assistant",
+        content: typeof answer === "string" ? answer.slice(0, 12000) : null,
+        tool_calls: calls,
+        ...(typeof message.reasoning_content === "string"
+          ? { reasoning_content: message.reasoning_content }
+          : {}),
+      };
+    }
     if (typeof answer !== "string" || !answer.trim())
       throw new ModelError(
         "服务没有返回有效的回答，请检查模型和接口格式。",
         502,
       );
-    return answer.replaceAll(connection.key, "[已隐藏]").slice(0, 12000);
+    return {
+      role: "assistant",
+      content: answer.replaceAll(connection.key, "[已隐藏]").slice(0, 12000),
+    };
   } catch (e) {
+    signal?.throwIfAborted();
     if (e instanceof ModelError) throw e;
     if (e instanceof Error && e.name === "TimeoutError")
       throw new ModelError("等待模型超过 45 秒，请稍后重试。", 504);
     throw new ModelError("未能连接模型服务，请检查网络和 API 地址。", 502);
   }
+}
+
+export async function complete(
+  connection: Connection,
+  messages: { role: "user" | "system"; content: string }[],
+  request: typeof fetch = fetch,
+) {
+  const result = await modelStep(connection, messages, [], { request });
+  return result.content!;
+}
+
+// A plain "OK" only checks chat. The second reply must contain a fresh
+// non-secret marker that was absent from the original request.
+export async function testToolSupport(
+  connection: Connection,
+  active: () => boolean,
+  options: { request?: typeof fetch; signal?: AbortSignal } = {},
+) {
+  const messages: ModelMessage[] = [
+    {
+      role: "user",
+      content:
+        "请调用一次 read_marker 读取测试标记，然后只返回工具给出的标记原文。",
+    },
+  ];
+  const definition: ToolSpec = {
+    type: "function",
+    function: {
+      name: "read_marker",
+      description: "返回本次连接的随机测试标记",
+      parameters: {
+        type: "object",
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
+    },
+  };
+  const response = await modelStep(connection, messages, [definition], options);
+  const call = response.tool_calls?.[0];
+  if (
+    !call ||
+    response.tool_calls?.length !== 1 ||
+    call.function.name !== "read_marker" ||
+    !/^\s*\{\s*\}\s*$/.test(call.function.arguments)
+  )
+    throw new ModelError(
+      "本次测试没有收到有效的工具调用。可先使用快速问答，或更换支持工具的模型。",
+      502,
+    );
+  if (!active()) throw new ModelError("会话或模型已经变更，测试已停止。", 409);
+  const marker = randomUUID().slice(0, 8);
+  const final = await modelStep(
+    connection,
+    [
+      ...messages,
+      response,
+      { role: "tool", tool_call_id: call.id, content: marker },
+    ],
+    [],
+    options,
+  );
+  if (!final.content?.includes(marker))
+    throw new ModelError(
+      "模型调用了工具，但没有正确读回测试标记。请核对接口兼容性。",
+      502,
+    );
 }

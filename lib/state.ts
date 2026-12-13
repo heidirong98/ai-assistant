@@ -1,6 +1,7 @@
 import { validPlan, type Plan } from "./daily";
 import { defaultBio, defaultThemes } from "./content";
-import { signals } from "./reflections.mjs";
+import { signals, validDay } from "./reflections.mjs";
+import { safeWebUrl, validRun, type AgentRun } from "./followups";
 
 export const SETTLE_MS = 12 * 60 * 60 * 1000;
 
@@ -11,6 +12,7 @@ export type Note = {
   time: number;
   source: string;
   followUpId?: string;
+  checkOn?: string;
   signal?: (typeof signals)[number];
   title?: string;
   domain?: string;
@@ -61,7 +63,14 @@ export type Message = {
   question: string;
   answer: string;
   by: string;
-  sources?: { id: string; title: string; kind: string; ref: number }[];
+  sources?: {
+    id: string;
+    title: string;
+    kind: string;
+    ref: number;
+    url?: string;
+  }[];
+  agent?: AgentRun;
 };
 
 export const exchangeText = (m: Message) =>
@@ -188,6 +197,8 @@ export function valid(v: unknown): v is State {
         str(n.body, 12000) &&
         str(n.source) &&
         optStr(n.followUpId) &&
+        (n.checkOn === undefined ||
+          (str(n.checkOn, 10) && validDay(n.checkOn))) &&
         (n.signal === undefined || signals.includes(n.signal)) &&
         str(n.kind, 24) &&
         typeof n.time === "number" &&
@@ -208,6 +219,7 @@ export function valid(v: unknown): v is State {
         str(m.question, 2000) &&
         str(m.answer, 12000) &&
         str(m.by) &&
+        (m.agent === undefined || validRun(m.agent)) &&
         (m.sources === undefined ||
           (Array.isArray(m.sources) &&
             m.sources.length <= 16 &&
@@ -217,6 +229,7 @@ export function valid(v: unknown): v is State {
                 str(r.id, 140) &&
                 str(r.title) &&
                 str(r.kind, 12) &&
+                (r.url === undefined || safeWebUrl(r.url)) &&
                 Number.isInteger(r.ref) &&
                 r.ref >= 1 &&
                 r.ref <= 16,

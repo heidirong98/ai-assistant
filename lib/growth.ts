@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { complete, ModelError, type modelStore } from "./model";
 import { beijingDay } from "./reflections.mjs";
+import { followups } from "./followups";
 import {
   growthPrompt,
   practiceRefs,
@@ -65,7 +66,12 @@ function snapshot(state: State, version: string) {
       done,
       plan,
     ]),
-    feedback: hash(notes.filter((n) => n.followUpId?.startsWith("growth:"))),
+    feedback: hash([
+      ...notes.filter((n) => n.followUpId?.startsWith("growth:")),
+      ...followups(notes)
+        .filter((item) => item.done)
+        .map(({ note, review }) => review ?? note),
+    ]),
   };
 }
 function visible({
@@ -180,8 +186,10 @@ export function growthStore(
   // Keep the owner's latest direct correction and result with the action they
   // refer to, even when the day has fallen outside the recent history window.
   function practiceFor(state: State, goal: string, day: string) {
+    const task = followups(state.notes).find((item) => item.done);
+    const result = task && (task.review ?? task.note);
     const notes = state.notes
-      .filter((n) => n.followUpId?.startsWith("growth:"))
+      .filter((n) => n.followUpId?.startsWith("growth:") || n === result)
       .sort((a, b) => b.time - a.time);
     if (!notes.length) return [];
     const rows = db
@@ -196,6 +204,16 @@ export function growthStore(
     const byId = new Map(rows.map((row) => [row.id, row]));
     const selected = new Map<string, Practice>();
     for (const n of notes) {
+      if (task && n === result) {
+        selected.set("跟进结果", {
+          kind: "跟进结果",
+          note: "note:" + n.id,
+          day: beijingDay(new Date(task.note.createdAt ?? task.note.time)),
+          action: task.note.body.slice(0, 320),
+          verify: task.note.hypothesis?.slice(0, 320) ?? "",
+        });
+        continue;
+      }
       const row = byId.get(n.followUpId!);
       const kind = n.kind === "复盘" ? "实践结果" : "本人纠正";
       if (!row || selected.has(kind)) continue;
@@ -206,7 +224,7 @@ export function growthStore(
         action: String(row.action),
         verify: String(row.verify),
       });
-      if (selected.size === 2) break;
+      if (selected.size === (task ? 3 : 2)) break;
     }
     return [...selected.values()];
   }
@@ -418,6 +436,12 @@ export function growthStore(
   return {
     configure,
     disconnect,
+    authorized(revision: number, modelVersion: string) {
+      const cfg = settings();
+      return (
+        !!cfg.version && cfg.rev === revision && cfg.version === modelVersion
+      );
+    },
     run,
     recall,
     prune,

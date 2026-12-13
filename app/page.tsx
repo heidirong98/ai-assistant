@@ -38,6 +38,9 @@ import {
   Hourglass,
 } from "lucide-react";
 import { ModelSettings } from "./model-settings";
+import { Assistant } from "./assistant";
+import { DueFollowups } from "./assistant-followups";
+import assistantStyles from "./assistant.module.css";
 import { GrowthSettings } from "./growth-settings";
 import { GrowthPanel } from "./growth";
 import { useGrowth } from "./use-growth";
@@ -182,7 +185,7 @@ export default function Home() {
 }
 
 function Study({ username }: { username: string }) {
-  const { s, status, save, say, toast, modelConfig, setModelConfig } =
+  const { s, status, save, say, toast, refresh, modelConfig, setModelConfig } =
     useSession();
   const online = modelConfig?.enabled;
   const growth = useGrowth(
@@ -190,6 +193,7 @@ function Study({ username }: { username: string }) {
     [modelConfig?.version, s.rev, s.inboxCursor].join(":"),
   );
   const [refer, setRefer] = useState(true);
+  const [quick, setQuick] = useState(false);
   const recall = !!online && growth.view?.enabled && refer;
   const [page, setPage] = useState(0),
     [mobile, setMobile] = useState(false),
@@ -224,8 +228,9 @@ function Study({ username }: { username: string }) {
   useEffect(() => {
     setNow(new Date());
     const handleHash = () => {
-      if (location.hash === "#model") {
-        setPage(6);
+      if (location.hash === "#model" || location.hash === "#assistant") {
+        setPage(location.hash === "#model" ? 6 : 5);
+        setQuick(false);
         setPreviewCourtyard(false);
         setMobile(false);
         open("");
@@ -358,8 +363,12 @@ function Study({ username }: { username: string }) {
         ("一二三四五六七八九十"[(ld - 1) % 10] || "");
 
   function go(i: number) {
-    if (location.hash === "#model" && i !== 6)
+    if (
+      (location.hash === "#model" && i !== 6) ||
+      (location.hash === "#assistant" && i !== 5)
+    )
       history.replaceState(null, "", location.pathname + location.search);
+    if (i === 5 && page !== 5) setQuick(false);
     setPage(i);
     setMobile(false);
     open("");
@@ -470,7 +479,8 @@ function Study({ username }: { username: string }) {
       kind: draft.kind,
       body: draft.body.trim(),
       source: draft.source,
-      followUpId: prev?.followUpId,
+      followUpId: prev?.followUpId ?? draft.followUpId,
+      checkOn: prev?.checkOn,
       signal: prev?.signal,
       time: Date.now(),
       createdAt,
@@ -582,6 +592,7 @@ function Study({ username }: { username: string }) {
     wait(true);
     ask(t);
     go(5);
+    setQuick(true);
     try {
       const res = await privateFetch("/api/chat", {
         method: "POST",
@@ -617,6 +628,21 @@ function Study({ username }: { username: string }) {
   }
 
   function chatBox(full = false) {
+    function submit(text: string) {
+      if (full) return void send(text);
+      ask(text);
+      go(5);
+    }
+    const ideas = full
+      ? prompt
+      : online
+        ? [
+            growth.view?.enabled
+              ? "今天的行动依据是什么？找一个反例。"
+              : "找出最近复盘中被推翻的假设",
+            "对照两组数据，核实变化并拟一个跟进",
+          ]
+        : ["酒店定价", "AI Agent", "宋词"];
     return (
       <div className={"box assistant " + (full ? "wide" : "")}>
         <div className="row spread">
@@ -631,52 +657,64 @@ function Study({ username }: { username: string }) {
               <small>{online ? modelConfig.model : "接入模型"}</small>
             </button>
           ) : (
-            <button className="icon" title="展开对话" onClick={() => go(5)}>
-              <ArrowUpRight />
+            <button
+              className="link"
+              onClick={() => {
+                go(5);
+                setQuick(true);
+              }}
+            >
+              快速问答 <ArrowUpRight size={15} />
             </button>
           )}
         </div>
         <p>
           {context
             ? "正在伴读《" + context.title + "》"
-            : lens === "triad"
-              ? "跨职能三重透镜：同时审视技术边界、产品心理与商业二阶效应。"
-              : online
-                ? "少说套话，找真问题。想推演哪件事？"
-                : [
-                    "读一首词或短文，留一个值得隔日再想的问题。",
-                    "今天想把哪个判断想透？",
-                    "挑一个旧假设，从技术、产品与商业找反例验证。",
-                  ][pace]}
+            : !full
+              ? online
+                ? "查原文、核对数字，再用结果回看判断。"
+                : "输入关键词查资料，或接入模型开始多步查证。"
+              : lens === "triad"
+                ? "跨职能三重透镜：同时审视技术边界、产品心理与商业二阶效应。"
+                : online
+                  ? "少说套话，找真问题。想推演哪件事？"
+                  : [
+                      "读一首词或短文，留一个值得隔日再想的问题。",
+                      "今天想把哪个判断想透？",
+                      "挑一个旧假设，从技术、产品与商业找反例验证。",
+                    ][pace]}
         </p>
-        <div className="lens-bar">
-          {online && growth.view?.enabled && (
+        {full && (
+          <div className="lens-bar">
+            {online && growth.view?.enabled && (
+              <button
+                type="button"
+                aria-pressed={refer}
+                className={"lens-chip " + (refer ? "active" : "")}
+                onClick={() => setRefer(!refer)}
+              >
+                <Library size={14} />
+                {refer ? "已关联书房" : "关联书房"}
+              </button>
+            )}
             <button
               type="button"
-              aria-pressed={refer}
-              className={"lens-chip " + (refer ? "active" : "")}
-              onClick={() => setRefer(!refer)}
+              className={"lens-chip " + (lens === "triad" ? "active" : "")}
+              aria-pressed={lens === "triad"}
+              onClick={() => setLens(lens === "triad" ? "auto" : "triad")}
             >
-              <Library size={14} />
-              {refer ? "已关联书房" : "关联书房"}
+              <Layers size={14} />
+              跨职能透镜（技术 × 产品 × 商业）
             </button>
-          )}
-          <button
-            type="button"
-            className={"lens-chip " + (lens === "triad" ? "active" : "")}
-            aria-pressed={lens === "triad"}
-            onClick={() => setLens(lens === "triad" ? "auto" : "triad")}
-          >
-            <Layers size={14} />
-            跨职能透镜（技术 × 产品 × 商业）
-          </button>
-        </div>
+          </div>
+        )}
         <div className="suggest">
           {(context
             ? ["这篇文章的核心假设怎么验证？", "用跨职能视角挑出盲区"]
-            : prompt
+            : ideas
           ).map((t) => (
-            <button key={t} disabled={waiting} onClick={() => send(t)}>
+            <button key={t} disabled={waiting} onClick={() => submit(t)}>
               {t}
               <ArrowUpRight size={15} />
             </button>
@@ -691,7 +729,7 @@ function Study({ username }: { username: string }) {
           className="ask"
           onSubmit={(e) => {
             e.preventDefault();
-            send(q);
+            submit(q);
           }}
         >
           <input
@@ -702,12 +740,17 @@ function Study({ username }: { username: string }) {
             placeholder={
               waiting
                 ? "正在推演…"
-                : lens === "triad"
-                  ? "输入方案或疑问，按技术×产品×商业拆解…"
-                  : "与知行推演问题或拆解节奏…"
+                : !full
+                  ? "写下问题，去助手选择资料…"
+                  : lens === "triad"
+                    ? "输入方案或疑问，按技术×产品×商业拆解…"
+                    : "与知行推演问题或拆解节奏…"
             }
           />
-          <button disabled={!q.trim() || waiting} aria-label="发送">
+          <button
+            disabled={!q.trim() || waiting}
+            aria-label={full ? "发送" : "带到多步助手"}
+          >
             <ArrowUp size={18} />
           </button>
         </form>
@@ -802,6 +845,7 @@ function Study({ username }: { username: string }) {
   function needsValidation(n: Note) {
     return (
       n.kind === "问题" &&
+      !n.checkOn &&
       !n.takeaway?.trim() &&
       !n.outcome?.trim() &&
       !reviews.has(n.id)
@@ -811,6 +855,7 @@ function Study({ username }: { username: string }) {
     if (n.public) return "已公开于前庭";
     if (n.takeaway?.trim()) return "已凝练定见";
     if (n.outcome?.trim() || reviews.has(n.id)) return "已复盘";
+    if (n.checkOn) return n.checkOn + " 回看";
     if (n.hypothesis?.trim()) return "待验证假设";
     if (n.kind === "问题") return "待提出验证思路";
     return "";
@@ -1211,6 +1256,7 @@ function Study({ username }: { username: string }) {
                   </section>
                 </div>
                 <div className="stack">
+                  <DueFollowups notes={s.notes} now={now} open={() => go(5)} />
                   {chatBox()}
                   <section className="box">
                     {heading("修身与跨界路径", 2)}
@@ -1361,46 +1407,52 @@ function Study({ username }: { username: string }) {
             </div>
           )}
 
-          {page === 5 && (
-            <div className="stack">
-              {chatBox(true)}
-              {s.chat.length > 0 && (
-                <section className="box">
-                  <div className="row spread">
-                    <h2>推演记录</h2>
-                    <button
-                      className="link"
-                      onClick={() =>
-                        confirm("清空对话记录及直接引用这些对话的成长判断？") &&
-                        save({ chat: [] })
-                      }
-                    >
-                      清空记录
-                    </button>
-                  </div>
-                  {s.chat.map((m, i) => (
-                    <div className="exchange" key={i} id={"chat-" + i}>
-                      <strong>{m.question}</strong>
-                      <p>{m.answer}</p>
-                      {!!m.sources?.length && (
-                        <div className={growthStyles.citations}>
-                          {m.sources.map((source) => (
-                            <button
-                              key={source.ref}
-                              onClick={() => openSource(source)}
-                            >
-                              [{source.ref}] {source.kind} · {source.title}
-                              <ArrowUpRight size={14} />
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      <small>{m.by}</small>
-                    </div>
-                  ))}
-                </section>
+          {page === 5 && modelConfig && (
+            <Assistant
+              model={modelConfig}
+              growth={growth.view}
+              notes={s.notes}
+              messages={s.chat}
+              refresh={refresh}
+              quick={{
+                active: quick,
+                draft: q,
+                edit: ask,
+                toggle: setQuick,
+                box: chatBox(true),
+                waiting,
+                clear: () => {
+                  if (
+                    confirm(
+                      "清空推演记录和直接引用它们的成长判断？已采纳的跟进和复盘会保留。",
+                    )
+                  )
+                    void save({ chat: [] });
+                },
+              }}
+              reading={
+                context
+                  ? {
+                      title: context.title,
+                      body: context.body,
+                      remove: () => attach(null),
+                    }
+                  : undefined
+              }
+              source={(source, label) => (
+                <button
+                  className={assistantStyles.link}
+                  onClick={() => openSource(source)}
+                >
+                  {label}
+                  <ArrowUpRight size={14} />
+                </button>
               )}
-            </div>
+              review={(note) => {
+                record("助手跟进", undefined, "复盘");
+                setDraft((d) => d && { ...d, followUpId: note.id });
+              }}
+            />
           )}
 
           {page === 6 && (
@@ -1680,6 +1732,16 @@ function Study({ username }: { username: string }) {
                   宋词古意或短诗散文：先克制形容心情的词，只写景物、动作与留白；放一晚再读出声，删掉多余的解释。
                 </p>
               )}
+              {draft.followUpId?.startsWith("agent:") &&
+                s.notes
+                  .filter((note) => note.id === draft.followUpId)
+                  .map((item) => (
+                    <blockquote key={item.id}>
+                      {item.body}
+                      <br />
+                      验证标准 · {item.hypothesis}
+                    </blockquote>
+                  ))}
               {draft.kind === "复盘" && draft.source === today.source && (
                 <p className="daily-guide">{reflectionPrompt}</p>
               )}

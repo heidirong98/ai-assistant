@@ -39,6 +39,18 @@ export function useSession() {
       active = false;
     };
   }, []);
+  // A streamed assistant response is already committed by the server. Pull
+  // the new revision instead of writing the old browser snapshot over it.
+  async function refresh() {
+    const res = await privateFetch("/api/state", { cache: "no-store" });
+    if (!res.ok) throw Error();
+    const { state, modelConfig } = await res.json();
+    if (state.rev >= ref.current.rev) {
+      ref.current = state;
+      show(state);
+      setModelConfig(modelConfig);
+    }
+  }
   async function save(
     change: Partial<State> | ((v: State) => Partial<State>),
     notice = "",
@@ -73,5 +85,5 @@ export function useSession() {
       busy.current = false;
     }
   }
-  return { s, status, toast, save, say, modelConfig, setModelConfig };
+  return { s, status, toast, save, say, refresh, modelConfig, setModelConfig };
 }

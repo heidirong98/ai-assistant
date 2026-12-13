@@ -1,0 +1,38 @@
+.entry {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  border-radius: 14px;
+  color: var(--pine);
+  margin: 16px 0;
+}
+.entry span {
+  font-size: 15px;
+  font-weight: 600;
+  flex: none;
+}
+.entry small {
+  color: var(--ink-2);
+  margin-left: auto;
+  text-align: right;
+}
+.citation p {
+  font-size: 14px;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  line-height: 1.85;
+}
+@media (max-width: 350px) {
+  .entry {
+    gap: 5px;
+    padding-inline: 10px;
+  }
+  .entry small {
+    font-size: 11px;
+  }
+}

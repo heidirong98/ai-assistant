@@ -24,7 +24,70 @@ const provider = createServer(async (req, res) => {
   res.writeHead(200, { "Content-Type": "application/json" });
   const messages = JSON.parse(body).messages;
   let content = "模拟模型回答";
-  if (messages[0].content.includes("长期成长教练")) {
+  if (messages[0].content.includes("read_marker")) {
+    const reply =
+      messages.length === 1
+        ? {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                type: "function",
+                id: "demo-check",
+                function: { name: "read_marker", arguments: "{}" },
+              },
+            ],
+          }
+        : { role: "assistant", content: messages.at(-1).content };
+    res.end(JSON.stringify({ choices: [{ message: reply }] }));
+    return;
+  }
+  if (messages[0].content.includes("你是知行的个人助手")) {
+    const context = JSON.parse(messages[1].content);
+    if (context.lastExchange) {
+      content = "根据实际结果重新判断 [1] [2]";
+    } else {
+      const done = messages.filter((m) => m.role === "tool").length;
+      const tool = (name, args) => ({
+        type: "function",
+        id: name,
+        function: { name, arguments: JSON.stringify(args) },
+      });
+      const tool_calls =
+        done === 0
+          ? [tool("search_study", { query: "自然预订" })]
+          : done === 1
+            ? [tool("read_source", { ref: 1 })]
+            : done === 2
+              ? [
+                  tool("compare_numbers", { before: 10, after: 15 }),
+                  tool("draft_followup", {
+                    action: "再核对一批订单",
+                    verify: "保留自然流量的对照",
+                    days: 2,
+                  }),
+                ]
+              : [];
+      if (tool_calls.length) {
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  reasoning_content: "server-only-field",
+                  tool_calls,
+                  content: null,
+                },
+              },
+            ],
+          }),
+        );
+        return;
+      }
+      content = "助手核对完成 [1]";
+    }
+  } else if (messages[0].content.includes("长期成长教练")) {
     const input = JSON.parse(messages[1].content);
     content = JSON.stringify({
       understanding: input.feedback ? "我已根据你的反馈修正" : "私密的暂时判断",
@@ -159,6 +222,8 @@ try {
     ["growth", "GET"],
     ["growth", "POST"],
     ["chat", "POST"],
+    ["assistant", "GET"],
+    ["assistant", "POST"],
     ["mobile", "GET"],
     ["mobile", "POST"],
     ["mobile/push", "GET"],
@@ -677,6 +742,113 @@ try {
   assert.equal(pausedDaily.today, undefined);
   assert.equal(pausedDaily.goal, "");
   assert.equal(calls.length, 9);
+  const askAgent = {
+    action: "ask",
+    q: "查一下自然预订",
+    modelVersion: model.version,
+    book: true,
+  };
+  await request("assistant", post(askAgent, mac), 401);
+  await request("assistant", { headers: mac }, 401);
+  await request(
+    "assistant",
+    post(askAgent, { ...finalSession, Origin: "https://invalid.example" }),
+    403,
+  );
+  await api("assistant", { ...askAgent, modelVersion: "stale" }, 409);
+  await api("assistant", { ...askAgent, growthRev: current.rev }, 409);
+  await api("assistant", { ...askAgent, webQuery: "未授权" }, 400);
+  assert.equal(calls.length, 9);
+  async function runAssistant(data) {
+    const res = await fetch(base + "/api/assistant", post(data, finalSession));
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control"), /no-store/);
+    assert.match(res.headers.get("content-type"), /ndjson/);
+    const text = await res.text();
+    assert.ok(!text.includes(key));
+    assert.doesNotMatch(
+      text,
+      /server-only-field|reasoning_content|tool_calls|私密目标/,
+    );
+    const events = text
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.equal(events.at(-1).type, "done", text);
+    assert.deepEqual(
+      events.slice(0, -1).map((e) => e.step),
+      events.at(-1).message.agent.steps,
+    );
+    return events.at(-1).message;
+  }
+  const assistant = await runAssistant(askAgent);
+  assert.equal(assistant.agent.calls, 4);
+  assert.equal(assistant.agent.steps.length, 4);
+  assert.equal(assistant.sources.length, 1);
+  assert.equal(calls.length, 13);
+  assert.match(calls.at(-1).body, /实践后发现是自然预订/);
+  assert.doesNotMatch(calls.at(-1).body, /私密目标/);
+  assert.match(calls.at(-1).body, /server-only-field/);
+  assert.deepEqual((await api("assistant")).recent, [assistant]);
+  assert.equal((await api("assistant")).modelConfig.version, model.version);
+  assert.doesNotMatch(
+    JSON.stringify(await api("mobile")),
+    /再核对一批订单|助手核对完成|server-only-field/,
+  );
+  const adopt = { action: "adopt", id: assistant.agent.id };
+  await api("assistant", adopt, 400);
+  await api("assistant", { ...adopt, confirm: true });
+  await api("assistant", { ...adopt, confirm: true });
+  const task = "agent:" + adopt.id;
+  const results = (await api("mobile")).state.notes.filter(
+    (n) => n.id === task,
+  );
+  assert.equal(results.length, 1);
+  assert.equal(results[0].public, false);
+  assert.ok(results[0].checkOn);
+  await phone({
+    action: "capture",
+    note: {
+      ...review,
+      id: "a9".repeat(16),
+      source: "助手跟进",
+      followUpId: task,
+      body: "新增订单已经取消",
+    },
+  });
+  const continued = await runAssistant({
+    ...askAgent,
+    q: "参考新的结果",
+    parent: adopt.id,
+    followup: task,
+  });
+  assert.match(calls.at(-1).body, /新增订单已经取消/);
+  assert.equal(continued.agent.parent, adopt.id);
+  assert.equal(continued.sources.length, 2);
+  assert.doesNotMatch(
+    await (await fetch(publicUrl)).text(),
+    /再核对一批订单|助手核对完成|新增订单已经取消/,
+  );
+  const beforeProbe = (await api("state")).state.rev;
+  const countBefore = calls.length;
+  await api("assistant", { action: "probe" }, 400);
+  await api("assistant", { action: "probe", modelVersion: "stale" }, 409);
+  assert.deepEqual(
+    await api("assistant", { action: "probe", modelVersion: model.version }),
+    { ok: true },
+  );
+  assert.equal(calls.length, countBefore + 2);
+  assert.doesNotMatch(
+    calls
+      .slice(-2)
+      .map((c) => c.body)
+      .join(" "),
+    /私密目标|订单|随身书房|search_study/,
+  );
+  assert.equal((await api("state")).state.rev, beforeProbe);
+  console.log(
+    "PASS: streamed assistant tools, access controls, confirmed follow-up, private phone result and continuation",
+  );
   console.log(
     "PASS: opt-in knowledge recall, automatic daily action and private cross-device revision",
   );

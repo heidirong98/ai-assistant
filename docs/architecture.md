@@ -11,6 +11,11 @@ flowchart LR
     UI[内院工作台] --> Static[内置专题与私人藏书]
     UI --> State["/api/state"]
     UI --> Chat["/api/chat"]
+    UI --> Agent["/api/assistant"]
+    Agent --> Config
+    Agent <--> Tools[本轮授权的书房检索与工具]
+    Agent <--> Model
+    Agent --> DB
     UI --> Settings["/api/model"]
     Settings --> Config[服务端模型配置]
     Settings -. 测试连接 .-> Model
@@ -43,6 +48,7 @@ flowchart LR
 | [app/access.tsx](../app/access.tsx)、[lib/auth.ts](../lib/auth.ts)     | 默认呈现公开前庭，按需切换内院登录、账号初始化、改密与会话管理          |
 | [lib/server.ts](../lib/server.ts)                                      | 校验请求来源、内容类型和私有接口的会话                                  |
 | [lib/model.ts](../lib/model.ts)                                        | 服务端配置读写、地址校验、密钥隔离、模型请求与错误处理                  |
+| [lib/agent.ts](../lib/agent.ts)、[lib/agent-tools.ts](../lib/agent-tools.ts) | 多步推演、按授权选择工具、引用校验和确认跟进。参见[助手设计与验收](assistant.md) |
 | [tests](../tests)                                                      | 存储、分流和模型单元测试，使用临时数据库与模拟服务的生产接口测试        |
 
 ## 数据流和 API
@@ -61,6 +67,8 @@ flowchart LR
 | [GET /api/model](../app/api/model/route.ts)   | 读取配置来源、地址、模型、启用状态、版本及密钥是否存在，不返回密钥                                                                                             | 文件无法解析时返回 invalid 并停用模型                                                                                   |
 | [POST /api/model](../app/api/model/route.ts)  | 必须提供同源 Origin、version 和 action。支持 test、save、disable、clear。测试与保存接收 baseUrl、model 和可选的 key。save 还需提供测试返回的 verification      | 400 表示配置或验证凭据无效，403 表示禁止修改，409 表示版本落后，500 表示读写失败，502 和 504 分别表示模型服务失败和超时 |
 | [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material、可选的 lens（`auto` 或 `triad`）和 modelVersion。附带有效 growthRev 时参考授权资料。返回 by、answer 和可选的 sources | 400 表示参数无效，409 表示模型或目标设置已变更，502 表示模型调用失败，504 表示超时 |
+| [GET /api/assistant](../app/api/assistant/route.ts) | 登录后读取最近 5 条助手推演和无密钥的模型状态 | 未登录返回 401，禁止缓存 |
+| [POST /api/assistant](../app/api/assistant/route.ts) | `ask` 发起多步推演，`adopt` 需推演 ID 与明确确认，`probe` 仅测试当前模型读回工具结果 | 开始前返回 HTTP 错误，开始后用 NDJSON 返回 step、done 或 error。授权或输入变化时停止 |
 | [GET /api/growth](../app/api/growth/route.ts) | 登录后读取私密目标、授权状态、今日行动和最近 7 次历史记录。`before=YYYY-MM-DD` 查询该日之前的记录，`today=1` 仅取当日。读取不调用模型 | 未登录返回 401，禁止缓存 |
 | [POST /api/growth](../app/api/growth/route.ts) | 带成长设置的 rev。goal 仅保存目标，enable 需要 goal、modelVersion 和 consent=true，retry 需要原模型版本。pause 暂停，reset 清除目标和生成记录 | 参数错误返回 400，版本冲突返回 409。生成失败保留已有结果和可读错误 |
 
@@ -70,7 +78,7 @@ flowchart LR
 
 测试连接仅发送固定短句，成功时返回 ok、elapsedMs 和 verification。服务端用进程内随机密钥对配置版本、规范化地址、模型和密钥计算 HMAC。保存前校验同一组参数，避免保存未经验证的修改，保存本身不重复调用模型。页面刷新或单实例服务重启后，尚未保存的改动需要重新测试。
 
-对话请求包含角色、时间建议、问题和关联文章。服务端把地址规范为根路径后追加 `/chat/completions`，采用非流式请求，禁用重定向，超时为 45 秒。只有本机回环地址允许 HTTP。页面随操作提交配置版本，旧页面遇到冲突须先刷新，避免误发到新地址。
+快速问答请求包含角色、时间建议、问题和关联文章。多步助手按需提供工具定义和本轮工具结果。服务端把地址规范为根路径后追加 `/chat/completions`，采用非流式请求，禁用重定向，单次超时为 45 秒。只有本机回环地址允许 HTTP。页面随操作提交配置版本，旧页面遇到冲突须先刷新，避免误发到新地址。
 
 模型配置独立于工作区。默认路径为 `.zhixing/model.json`，可通过 `ZHIXING_MODEL_FILE` 覆盖。网页保存时以 `0600` 权限写入临时文件，再原子替换。密钥为明文，地址改变后不能沿用。默认目录已被 Git 忽略，自定义路径应放在仓库外。文件缺失时才使用 `AI_BASE_URL`、`AI_MODEL` 和 `AI_KEY`。沿用环境密钥时文件只记录引用标记。停用保留配置，清除会恢复有效的环境配置。
 

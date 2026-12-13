@@ -30,6 +30,7 @@ import { ImportReflections } from "./import-reflections";
 import { post, type Book } from "./use-book";
 import type { Growth } from "../../use-growth";
 import { DailyAction } from "./daily-action";
+import { AssistantLink, PocketAssistant } from "./pocket-assistant";
 import css from "../mobile.module.css";
 import ui from "./coach.module.css";
 
@@ -442,6 +443,7 @@ function Practice({
 }
 
 export type GrowthView = {
+  assistant?: boolean;
   id?: string;
   archive?: boolean;
   day?: string;
@@ -583,6 +585,17 @@ export function GrowthCoach(props: CoachProps) {
       />
     );
   if (view.archive) return <Archive {...props} />;
+  if (view.assistant)
+    return (
+      <PocketAssistant
+        book={book}
+        daily={props.daily}
+        back={() => change({ ...view, assistant: false })}
+        review={(note) =>
+          record("复盘", "助手跟进", note.id, "实测结果支持原来的判断吗？")
+        }
+      />
+    );
   return (
     <div className={ui.journal}>
       <div className={css.split}>
@@ -595,6 +608,10 @@ export function GrowthCoach(props: CoachProps) {
           导入日总结
         </button>
       </div>
+      <AssistantLink
+        notes={book.state.notes}
+        open={() => change({ ...view, assistant: true })}
+      />
       {props.daily.view?.enabled && !view.id ? (
         <DailyAction
           growth={props.daily}
