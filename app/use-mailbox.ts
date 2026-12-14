@@ -1,3 +1,4 @@
+import { useTutor } from "./tutor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GrowthDay } from "../lib/growth-prompt";
 import type { Note } from "../lib/state";
@@ -29,6 +30,7 @@ export function useMailbox({
   ready,
   submit,
 }: Options) {
+  const tutor = useTutor(ready);
   const [progress, change] = useState<Progress>();
   const [busy, wait] = useState(false);
   const [error, report] = useState("");
@@ -157,6 +159,9 @@ export function useMailbox({
     }
   }
   return {
+    notes,
+    submit,
+    tutor,
     letter,
     ready,
     screen,

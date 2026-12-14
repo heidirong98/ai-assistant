@@ -23,6 +23,8 @@ const provider = createServer(async (req, res) => {
   for await (const chunk of req) json += chunk;
   const { messages } = JSON.parse(json);
   let content = "模型连接正常";
+  if (messages[0].content.includes("私人老师"))
+    content = "先按相关程度分配权重，再汇总信息。";
   if (messages[0].content.includes("长期成长教练")) {
     const data = JSON.parse(messages[1].content);
     calls++;
@@ -166,6 +168,62 @@ try {
   };
   // Empty books, a failed growth request, and a changing priority must all
   // leave a usable screen. Only the synthetic page is ever seeded.
+  const topic = "我想了解下transformer这个底层原理";
+  await seed([
+    {
+      id: "study",
+      kind: "随想",
+      body: topic,
+      source: "测试",
+      time: Date.now() - 10000,
+      public: false,
+    },
+    {
+      id: "old",
+      kind: "复盘",
+      followUpId: "study",
+      body: "和下面有什么关系？",
+      source: "旧回信",
+      time: Date.now(),
+      public: false,
+    },
+  ]);
+  await mobile.setViewportSize({ width: 320, height: 568 });
+  await mobile.reload();
+  await visible(heading(mobile, topic));
+  await visible(letter(mobile).getByText(/未接入模型/));
+  assert.doesNotMatch(
+    await letter(mobile).innerText(),
+    /亲眼观察|试过之后|寄出回信/,
+  );
+  await shot(mobile, "study-phone", true);
+  const step = button(letter(mobile), "看看 Q、K、V 怎么算");
+  const rect = await step.boundingBox();
+  assert.ok(
+    rect.y + rect.height <=
+      (await mobile.getByRole("navigation").boundingBox()).y,
+  );
+  await step.click();
+  await visible(letter(mobile).getByText(/softmax/));
+  await button(letter(mobile), "考考我").click();
+  await letter(mobile).getByText("对照思路").click();
+  await visible(letter(mobile).getByText(/提示电脑设备/));
+  await button(letter(mobile), "保存这段问答").click();
+  await visible(letter(mobile).getByText("已存入私密思考"));
+  assert.equal((await state()).notes[0].kind, "随想");
+  const recap = "上下文会改变同一个字的表示。";
+  await letter(mobile).getByRole("textbox").fill(recap);
+  await button(letter(mobile), "歇一歇").click();
+  await button(letter(mobile), "继续学习").click();
+  assert.equal(await letter(mobile).getByRole("textbox").inputValue(), recap);
+  await button(letter(mobile), "记下我的理解").click();
+  await visible(letter(mobile).getByText("已存入私密思考"));
+  const insight = (await state()).notes[0];
+  assert.equal(insight.body, recap);
+  assert.equal(insight.public, false);
+  assert.match(insight.source, /我的理解/);
+  await shot(mobile, "study-recap", true);
+  await mobile.setViewportSize({ width: 390, height: 844 });
   await seed([]);
   await mobile.reload();
   await visible(button(letter(mobile), "拆开来信"));
@@ -584,6 +642,51 @@ try {
     action: "save",
     verification: test.verification,
   });
+  const classroom = await ctx.newPage();
+  await classroom.setViewportSize({ width: 1440, height: 920 });
+  await classroom.goto("/");
+  const lesson = letter(classroom);
+  await button(lesson, "我想提问").click();
+  const lessonInput = lesson.getByRole("textbox");
+  await lessonInput.fill(topic);
+  await button(lesson, "读 Transformer 入门").click();
+  await visible(lesson.getByText(/mock-model/));
+  await shot(classroom, "study-desk");
+  const follow = "具体怎么算？";
+  await lessonInput.fill(follow);
+  await classroom.route(
+    "**/api/chat",
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await button(lesson, "发送追问").click();
+  await visible(lesson.getByText(/还没收到回答/));
+  assert.equal(await lessonInput.inputValue(), follow);
+  const sent = classroom.waitForRequest("**/api/chat");
+  await button(lesson, "发送追问").click();
+  const payload = (await sent).postDataJSON();
+  assert.equal(payload.q, follow);
+  assert.match(payload.material, /苹果/);
+  assert.doesNotMatch(payload.material, /亲眼观察|会议|和下面有什么关系/);
+  await visible(lesson.getByText(/先按相关程度/));
+  await lessonInput.fill("再讲一遍");
+  await lesson.getByRole("button", { name: /移除/ }).click();
+  const single = classroom.waitForRequest("**/api/chat");
+  await button(lesson, "发送追问").click();
+  assert.equal((await single).postDataJSON().material, "");
+  await visible(heading(classroom, "再讲一遍"));
+  await button(lesson, "换个问题").click();
+  const newTopic = "什么是贝叶斯定理？";
+  await lessonInput.fill(newTopic);
+  await button(lesson, "请小橘讲解").focus();
+  const clean = classroom.waitForRequest("**/api/chat");
+  await classroom.keyboard.press("Enter");
+  const fresh = (await clean).postDataJSON();
+  assert.equal(fresh.q, newTopic);
+  assert.equal(fresh.material, "");
+  assert.equal(fresh.growthRev, undefined);
+  await visible(heading(classroom, newTopic));
+  await classroom.close();
   await api("growth", {
     action: "enable",
     goal: "说清楚一起做事的分工",

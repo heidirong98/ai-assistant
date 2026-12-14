@@ -1,3 +1,4 @@
+import { learningIntent, studyQuestion } from "./study";
 import { dailyFocus, practiceFor, suggestion } from "./coach";
 import { followups } from "./followups";
 import type { GrowthDay } from "./growth-prompt";
@@ -18,6 +19,7 @@ export type Letter = Story & {
   day: string;
   context?: string;
   tease?: string;
+  study?: string;
   reply?: Note;
 };
 export type ReplyDraft = {
@@ -181,6 +183,19 @@ function fromNote(note: Note, day: string): Letter {
     !agent &&
     /会上|会议|开会|散会|例会|会前/.test(words) &&
     /分工|负责人|谁来做|谁负责/.test(words);
+  const study = !handoff ? studyQuestion(note) : undefined;
+  if (study)
+    return {
+      id: note.id,
+      day,
+      kind: "note",
+      source: "我的问题",
+      title: study,
+      study,
+      verify: "",
+      question: "",
+      choices: [],
+    };
   const verify =
     note.hypothesis?.trim() ||
     (agent ? "对照原先的约定，看看实际发生了什么。" : practice.action);
@@ -257,6 +272,7 @@ export function replyNote(letter: Letter, draft: ReplyDraft): Note | null {
 
 export function guessKind(body: string) {
   const text = body.trim();
+  if (learningIntent.test(text)) return "问题";
   if (/[?？]$|^(为什么|如何|怎样|怎么|能否|是否)/.test(text)) return "问题";
   if (/想催|催进度|着急|紧张|慢半拍|急着/.test(text)) return "节奏";
   if (/^(我认为|我的判断|我觉得|我相信|我的观点)/.test(text)) return "观点";

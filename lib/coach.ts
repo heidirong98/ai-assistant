@@ -1,3 +1,4 @@
+import { learningIntent, studyQuestion } from "./study";
 import { articles } from "./content";
 import { linkedReviews, type Note } from "./state";
 import { beijingDay } from "./reflections.mjs";
@@ -72,7 +73,18 @@ export const practices = [
   },
 ];
 
+const learning = {
+  label: "理解新知",
+  heading: "从你的问题开始。",
+  match: learningIntent,
+  title: "你想弄懂什么？",
+  action: "在今日打开这个问题，请小橘举例解释。读完后，试着用自己的话讲一遍。",
+  example: "我现在的理解是……还没弄懂的是……",
+  review: "能换一个例子讲清楚吗？",
+  read: 2,
+};
 export function practiceFor(n: Pick<Note, "kind" | "body">) {
+  if (learningIntent.test(n.body)) return learning;
   if (n.kind === "节奏" || /催/.test(n.body)) return practices[0];
   return practices.find((p) => p.match.test(n.body))!;
 }
@@ -89,7 +101,9 @@ function eligible(n: Note) {
     !n.checkOn &&
     n.kind !== "复盘" &&
     !!n.body.trim() &&
-    (!!n.signal || ["节奏", "问题", "观点"].includes(n.kind))
+    (!!n.signal ||
+      !!studyQuestion(n) ||
+      ["节奏", "问题", "观点"].includes(n.kind))
   );
 }
 export function coaching(notes: Note[]) {

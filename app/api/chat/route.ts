@@ -1,3 +1,4 @@
+import { tutorPrompt } from "../../../lib/study";
 import { modelStore, complete, modelFailure } from "../../../lib/model";
 import { privateApi } from "../../../lib/server";
 import { store } from "../../../lib/store";
@@ -24,9 +25,37 @@ export async function POST(r: Request) {
     material.length > 8000 ||
     topic.length > 128 ||
     ![0, 1, 2].includes(pace) ||
-    (lens !== "auto" && lens !== "triad")
+    (lens !== "auto" && lens !== "triad" && lens !== "study")
   )
     return new Response(null, { status: 400 });
+  if (lens === "study") {
+    if (
+      !modelVersion ||
+      typeof modelVersion !== "string" ||
+      growthRev !== undefined ||
+      topic
+    )
+      return new Response(null, { status: 400 });
+    try {
+      const connection = modelStore().active(modelVersion);
+      if (!connection) return new Response(null, { status: 409 });
+      const answer = await complete(connection, [
+        { role: "system", content: tutorPrompt },
+        {
+          role: "user",
+          content: material
+            ? "上轮问答：\n" + material + "\n本次问题：\n" + q
+            : q,
+        },
+      ]);
+      return Response.json(
+        { answer },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    } catch (e) {
+      return modelFailure(e);
+    }
+  }
   const reply = local(q, pace, topic, lens);
   try {
     const models = modelStore();

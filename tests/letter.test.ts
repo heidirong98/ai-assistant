@@ -161,7 +161,11 @@ test("会前来信给一句能直接说的话，不会替换授权的每日行�
   assert.equal(daily.verify, entry.verify);
   assert.equal(letters.todayLetter([note], now).verify, note.hypothesis);
   const original = { ...note, hypothesis: undefined };
-  assert.match(letters.todayLetter([original], now).verify, /例子/);
+  assert.equal(letters.todayLetter([original], now).study, original.body);
+  assert.match(
+    letters.todayLetter([{ ...original, kind: "观点" }], now).verify,
+    /例子/,
+  );
 });
 
 test("足迹标清原话与出处，未找到行动时不会把标题伪装成判断", () => {
@@ -182,4 +186,30 @@ test("足迹标清原话与出处，未找到行动时不会把标题伪装成�
     letters.trail([{ ...stamped, followUpId: "unknown" }], now, 7).length,
     0,
   );
+});
+
+test("学习问题保留原话，旧回信不触发结果选择，也不覆盖每日行动", () => {
+  const body = "我想了解下transformer这个底层原理";
+  assert.equal(letters.guessKind(body), "问题");
+  const saved = { ...note, kind: "随想", hypothesis: undefined, body };
+  for (const notes of [[saved], [saved, review]]) {
+    const letter = letters.todayLetter(notes, now);
+    assert.equal(letter.study, body);
+    assert.equal(letter.choices.length, 0);
+    assert.equal(letter.verify, "");
+  }
+  assert.equal(letters.todayLetter([saved], now, entry).study, undefined);
+  assert.equal(
+    letters.todayLetter([{ ...saved, public: true }], now).study,
+    undefined,
+  );
+});
+test("已存讲解和自己的理解不再作为新问题，普通提问不附练习", () => {
+  const body = "什么是贝叶斯定理？";
+  const question = { ...note, body, hypothesis: undefined };
+  assert.equal(letters.todayLetter([question], now).study, body);
+  for (const source of ["学习问答 · 测试", "我的理解 · 概率"]) {
+    const saved = { ...question, kind: "随想", source };
+    assert.equal(letters.todayLetter([saved], now).kind, "story");
+  }
 });

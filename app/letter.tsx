@@ -1,4 +1,5 @@
 "use client";
+import { Tutor } from "./tutor";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -374,6 +375,7 @@ export function ShortText({
 }
 
 export function letterQuestion(l: Letter, answer?: string) {
+  if (l.study) return l.study;
   return (
     "我想验证这件事：" +
     l.title.slice(0, 500) +
@@ -500,6 +502,23 @@ export function Postcard({
       {status}
     </p>
   ) : null;
+  if (
+    ready &&
+    !loading &&
+    !box.orphan &&
+    screen !== "write" &&
+    !asleep &&
+    (letter?.study || box.tutor.session)
+  )
+    return (
+      <Tutor
+        pause={pause}
+        notes={box.notes}
+        submit={box.submit}
+        tutor={box.tutor}
+        initial={letter?.study}
+      />
+    );
   return (
     <section className={ui.letter} aria-label="今日来信" aria-busy={loading}>
       <div className={ui.spread} data-scene={screen}>
@@ -556,7 +575,11 @@ export function Postcard({
                       onClick={() => go(answer ? "cover" : "open")}
                     >
                       <MailOpen size={17} />
-                      {answer ? "回到岸边" : "继续拆信"}
+                      {letter.study || box.tutor.session
+                        ? "继续学习"
+                        : answer
+                          ? "回到岸边"
+                          : "继续拆信"}
                     </button>
                     {reached ? (
                       <button onClick={() => light(0)}>再捞一次</button>
@@ -630,6 +653,11 @@ export function Postcard({
                           <MailOpen size={17} />
                           拆开来信
                         </button>
+                        {ready && (
+                          <button onClick={() => box.tutor.set({ text: "" })}>
+                            我想提问
+                          </button>
+                        )}
                         <button onClick={pause}>
                           <Moon size={16} />
                           歇一歇
@@ -714,9 +742,14 @@ export function Postcard({
                 补充结果
               </button>
             )}
+            {screen !== "cover" && (
+              <button onClick={() => box.tutor.set({ text: "" })}>
+                我想提问
+              </button>
+            )}
             <button onClick={() => ask(letter)}>
               <Sparkles size={16} />
-              问问助手
+              讨论这封信
             </button>
             {letter.kind === "daily" ? (
               <button onClick={() => details()}>
