@@ -65,6 +65,7 @@ flowchart TD
 | [GET /api/model](../app/api/model/route.ts)   | 读取配置来源、地址、模型、启用状态、版本及密钥是否存在，不返回密钥                                                                                             | 文件无法解析时返回 invalid 并停用模型                                                                                   |
 | [POST /api/model](../app/api/model/route.ts)  | 必须提供同源 Origin、version 和 action。支持 test、save、disable、clear。测试与保存接收 baseUrl、model 和可选的 key。save 还需提供测试返回的 verification      | 400 表示配置或验证凭据无效，403 表示禁止修改，409 表示版本落后，500 表示读写失败，502 和 504 分别表示模型服务失败和超时 |
 | [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material、lens 和 modelVersion。快速问答（`auto` 或 `triad`）可凭 growthRev 参考授权资料。`study` 只接收明确选择的上下文，拒绝 growthRev，按 action 返回讲解、路径、自测或作答反馈 | 400 表示参数无效，409 表示模型或目标设置已变更，502 表示模型调用失败，504 表示超时 |
+| [GET、POST /api/readings](../app/api/readings/route.ts) | 登录后 GET 检查固定公开订阅，返回最近的材料、各站更新日期和七天内展示过的标题。POST 增量记录已展示的书房标题，独立于工作区版本 | 未登录返回 401，私有响应禁止缓存，未知标题返回 400 |
 | [GET /api/assistant](../app/api/assistant/route.ts) | 登录后读取最近 5 条助手推演和无密钥的模型状态 | 未登录返回 401，禁止缓存 |
 | [POST /api/assistant](../app/api/assistant/route.ts) | `ask` 发起多步推演，`adopt` 需推演 ID 与明确确认，`probe` 仅测试当前模型读回工具结果 | 开始前返回 HTTP 错误，开始后用 NDJSON 返回 step、done 或 error。授权或输入变化时停止 |
 | [GET /api/growth](../app/api/growth/route.ts) | 登录后读取私密目标、授权状态、今日行动和最近 7 次记录。授权中另附本目标最近各 4 份周月回顾。`before=YYYY-MM-DD` 翻页，`today=1` 仅取当日，`today=1&recaps=1` 另取最近一周和一月的回顾。读取不调用模型 | 未登录返回 401，禁止缓存 |
@@ -129,6 +130,8 @@ flowchart TD
 4. **持久化。** 同一 SQLite 中，`growth_settings` 保存目标、授权和任务状态，`growth_days` 保存每日判断、依据、行动与判据，`growth_recaps` 按目标、类型和起始日保存周月回顾。有效结果在同一事务写入。删除原始材料会移除直接引用它的判断及依赖这些记录的回顾。清除成长记忆保留本人原文。工作区 JSON 导出仅含工作区数据及手写反馈，不含独立生成记录、授权或模型密钥。
 
 ## 持久化与迁移
+
+[选读缓存](../lib/reading-store.ts)使用同一个 SQLite 库。按北京时间每天检查各个[公开订阅](../lib/reading-feeds.ts)，同进程合并并发请求。成功站点当日复用，失败后 15 分钟内只接受手动重试。限制响应大小、请求时间及原文链接路径，只保留纯文字短摘。按链接和标题去重。距最后抓取超过七天的文章在刷新时清理，保留已读、已收藏和笔记引用的材料。展示记录独立保留七天。选读缓存及展示记录不在工作区 JSON 导出中。
 
 SQLite 路径默认为 `data/zhixing.db`，可用 `ZHIXING_DB` 覆盖。工作区表的固定行 id 为 1，rev 用于检测并发写入，body 保存 JSON。两个页面同时读取版本 5 时，先提交的页面会将版本更新为 6，旧页面无法覆盖这次修改。
 

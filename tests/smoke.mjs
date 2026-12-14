@@ -127,6 +127,7 @@ const child = spawn(
   {
     env: {
       ...process.env,
+      ZHIXING_READING_FEEDS: "off",
       ZHIXING_DB: join(temp, "check.db"),
       ZHIXING_MODEL_FILE: join(temp, "model.json"),
       ZHIXING_MODEL_MODE: "",
@@ -235,6 +236,8 @@ try {
   assert.deepEqual(await me(), { mode: "setup" });
   for (const [path, method] of [
     ["state", "PUT"],
+    ["readings", "GET"],
+    ["readings", "POST"],
     ["model", "GET"],
     ["model", "POST"],
     ["growth", "GET"],
@@ -293,6 +296,20 @@ try {
   const { state, online } = await workspace.json();
   assert.equal(online, false);
   assert.equal(state.rev, 0);
+  const list = async () => fetch(base + "/api/readings", { headers });
+  const seen = async (title) =>
+    fetch(base + "/api/readings", {
+      headers,
+      method: "POST",
+      body: JSON.stringify([title]),
+    });
+  assert.equal((await seen("非书房文章")).status, 400);
+  const title = "用面积看懂贝叶斯定理";
+  assert.equal((await seen(title)).status, 204);
+  const picks = await list();
+  assert.match(picks.headers.get("cache-control"), /no-store/);
+  assert.deepEqual((await picks.json()).seen, [title]);
+  assert.equal((await (await load()).json()).state.rev, 0);
   const write = (body, origin = base) =>
     fetch(url, {
       method: "PUT",

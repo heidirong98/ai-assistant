@@ -1236,3 +1236,39 @@ details.card[open] summary:after {
     gap: 6px;
   }
 }
+
+.recommendation {
+  min-width: 0;
+  background: var(--surface);
+  border-radius: 22px;
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border);
+}
+.phone .recommendation .feature strong {
+  text-wrap: balance;
+}
+.phone .recommendation .feature {
+  width: 100%;
+  border: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 16px;
+  box-shadow: none;
+}
+.readingCredit {
+  margin: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 360px) {
+  .phone .recommendation .feature {
+    gap: 10px;
+  }
+  .recommendation .feature .emblem {
+    width: 54px;
+    height: 54px;
+  }
+}

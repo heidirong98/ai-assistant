@@ -52,6 +52,15 @@ import { PocketAssistant } from "./pocket-assistant";
 import { DueFollowups } from "../../assistant-followups";
 import { GrowthCoach, type GrowthView } from "./coach";
 import { Cover } from "../../cover";
+import {
+  Credit,
+  FeedStatus,
+  Original,
+  ReaderSource,
+  Reason,
+  useReadings,
+} from "../../readings";
+import type { Reading } from "../../../lib/reading-catalog";
 import { Emblem } from "./emblem";
 import { JournalDate } from "./journal-date";
 import { Voyage } from "./voyage";
@@ -84,7 +93,7 @@ function Stories({
   open,
   book,
 }: {
-  list: Article[];
+  list: Reading[];
   open: (a: Article) => void;
   book: Book;
 }) {
@@ -103,11 +112,14 @@ function Stories({
               <span>
                 {book.state.read.includes(a.title)
                   ? "已读"
-                  : Math.max(1, Math.ceil(a.body.join("").length / 240)) +
-                    " min"}
+                  : a.origin
+                    ? a.origin.kind
+                    : Math.max(1, Math.ceil(a.body.join("").length / 240)) +
+                      " min"}
               </span>
             </span>
             <strong>{a.title}</strong>
+            {a.origin && <Credit article={a} />}
           </span>
           {book.state.stars.includes(a.title) ? (
             <Bookmark
@@ -124,6 +136,7 @@ function Stories({
   );
 }
 function Explore({
+  all,
   open,
   book,
   query,
@@ -141,9 +154,8 @@ function Explore({
   choose: (t: string) => void;
   status: string;
   select: (status: string) => void;
+  all: Reading[];
 }) {
-  const library = (book.state.library ?? []).map((a) => ({ ...a, img: 3 }));
-  const all = [...library, ...articles];
   const list = all.filter(
     (a) =>
       (tag === "全部" || a.tag === tag) &&
@@ -152,9 +164,9 @@ function Explore({
         a.title,
         book.state.read,
         book.state.stars,
-        "id" in a,
+        !!a.customId,
       ) &&
-      contains(query, a.title, a.tag, a.desc, a.ask, ...a.body),
+      contains(query, a.title, a.tag, a.desc, a.ask, a.origin?.site, ...a.body),
   );
   return (
     <div className={css.stack}>
@@ -178,7 +190,7 @@ function Explore({
       ) : (
         <div className={css.card}>
           <p className={css.muted}>
-            {!query && status === "私人藏书" && !library.length
+            {!query && status === "私人藏书" && !book.state.library?.length
               ? "在电脑端的「感知」里收入藏书，就可以在这里读了。"
               : "没有找到匹配的文章。"}
           </p>
@@ -368,21 +380,15 @@ function readingFor(
   s: State,
   clock: Date,
   guestPace: number | null,
-  rotation: number,
+  pick: Article,
 ) {
   const plan = dailyPlan(s, clock);
   const pace = guestPace ?? plan.pace;
-  const selected = articles.filter((a) =>
-    pace === 0
-      ? [2, 3].includes(a.img) || a.tag === "世界探索"
-      : pace === 1 || ["酒店商业", "AI 前沿", "社会经济"].includes(a.tag),
-  );
-  const index = Math.floor(Date.parse(plan.day) / 86400000) + rotation;
   return {
     ...plan,
     pace,
     verse: verses[clock.getDay()],
-    pick: selected[index % selected.length],
+    pick,
   };
 }
 
@@ -460,8 +466,15 @@ export function Pocket() {
       document.removeEventListener("focusout", resize);
     };
   }, []);
-  const [rotation, rotate] = useState(0);
   const [guestPace, choose] = useState<number | null>(null);
+  const readings = useReadings(
+    s,
+    clock,
+    ready,
+    box.tutor.session,
+    ready ? null : guestPace,
+    1,
+  );
   const [depth, setDepth] = useState(12);
   const focus = useMemo(
     () =>
@@ -508,10 +521,14 @@ export function Pocket() {
     else book.say("先接着写上次的草稿。");
     go(2);
   }
-  function open(a: Article) {
-    read(a);
+  function markRead(a: Article) {
+    if (ready && tab === 0 && reading) readings.preserve(a.title);
     if (ready && !s.read.includes(a.title))
       void mutate({ action: "read", title: a.title, value: true });
+  }
+  function open(a: Article) {
+    read(a);
+    markRead(a);
   }
   function ask(text: string, attached?: Article) {
     const id = attached
@@ -528,7 +545,12 @@ export function Pocket() {
   const day = clock?.toLocaleDateString("sv-SE");
   const today =
     reading && tab === 0 && clock
-      ? readingFor(s, clock, ready ? null : guestPace, rotation)
+      ? readingFor(
+          s,
+          clock,
+          ready ? null : guestPace,
+          readings.picks[0].article,
+        )
       : null;
   const starred = story && s.stars.includes(story.title);
   const reviews = useMemo(() => linkedReviews(s.notes), [s.notes]);
@@ -600,6 +622,7 @@ export function Pocket() {
           <div className={css.reader}>
             <span className={css.tagBadge}>{story.tag}</span>
             <h1>{story.title}</h1>
+            <ReaderSource article={story} />
             {story.body.map((p, i) => (
               <p key={i}>{p}</p>
             ))}
@@ -787,7 +810,6 @@ export function Pocket() {
                             disabled={checking || book.busy}
                             aria-pressed={today.pace === i}
                             onClick={() => {
-                              rotate(0);
                               if (ready)
                                 void mutate({
                                   action: "pace",
@@ -805,39 +827,43 @@ export function Pocket() {
                     </div>
                     <div className={css.sectionHead}>
                       <h2>今日短读</h2>
-                      <button
-                        className={css.link}
-                        onClick={() => rotate(rotation + 1)}
-                      >
+                      <button className={css.link} onClick={readings.next}>
                         <RefreshCw size={13} />
                         换一篇
                       </button>
                     </div>
-                    <button
-                      className={css.feature}
-                      onClick={() => open(today.pick)}
-                    >
-                      <span className={css.featureBody}>
-                        <span className={css.featureMeta}>
-                          <span className={css.tagBadge}>{today.pick.tag}</span>
-                          <span>
-                            {Math.max(
-                              1,
-                              Math.ceil(today.pick.body.join("").length / 240),
-                            )}{" "}
-                            min
+                    <div className={css.recommendation} aria-live="polite">
+                      <button
+                        className={css.feature}
+                        onClick={() => open(today.pick)}
+                      >
+                        <span className={css.featureBody}>
+                          <span className={css.featureMeta}>
+                            <span className={css.tagBadge}>
+                              {today.pick.tag}
+                            </span>
+                            {s.read.includes(today.pick.title) && "已读"}
                           </span>
+                          <strong>{today.pick.title}</strong>
+                          <Reason pick={readings.picks[0]} shelf={readings} />
                         </span>
-                        <strong>{today.pick.title}</strong>
-                        <span className={css.featureDesc}>
-                          {today.pick.desc}
-                        </span>
-                      </span>
-                      <Cover
-                        article={today.pick}
-                        className={css.emblem + " " + css.emblemFeature}
-                      />
-                    </button>
+                        <Cover
+                          article={today.pick}
+                          className={css.emblem + " " + css.emblemFeature}
+                          fallback={
+                            <Emblem img={today.pick.img} size="feature" />
+                          }
+                        />
+                      </button>
+                      <div className={css.readingCredit}>
+                        <Credit article={today.pick} />
+                        <Original
+                          article={today.pick}
+                          onOpen={() => markRead(today.pick)}
+                        />
+                      </div>
+                    </div>
+                    <FeedStatus shelf={readings} />
                     <div className={css.verseBox}>
                       <p>{today.verse[0].replace("，", "，\n")}</p>
                       <small>— {today.verse[1]}</small>
@@ -950,6 +976,7 @@ export function Pocket() {
             )}
             {tab === 1 && (
               <Explore
+                all={readings.all}
                 {...{
                   open,
                   book,

@@ -1,0 +1,241 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { initial, type State } from "../lib/state";
+import { begin, updatePlan } from "../lib/learning";
+import { catalog, guides } from "../lib/reading-catalog";
+import { parseFeed, sources } from "../lib/reading-feeds";
+import { pickReadings } from "../lib/reading-picks";
+import { readingStore } from "../lib/reading-store";
+
+const day = "2026-12-14";
+const note = {
+  id: "q",
+  body: "想了解 Transformer 底层原理",
+  kind: "问题",
+  source: "快记",
+  time: 100,
+};
+const s = { ...initial, notes: [note] };
+const pick = (state: State, when = day) =>
+  pickReadings(catalog(state, []), state, when, {}, [], [], 1, 3);
+test("多种问题、私人藏书、收藏和陌生主题，理由只引用匹配词", () => {
+  const selected = pick(s);
+  assert.match(selected[0].reason, /最近提问 · Transformer/);
+  assert.notEqual(selected[2].article.tag, selected[0].article.tag);
+  for (const [body, title] of [
+    ["如何学贝叶斯定理", "贝叶斯"],
+    ["酒店收益", "酒店"],
+    ["怎样欣赏苏轼的宋词", "定风波"],
+  ]) {
+    assert.ok(
+      pick({
+        ...initial,
+        notes: [{ ...note, body }],
+      })[0].article.title.includes(title),
+    );
+  }
+  const state = {
+    ...initial,
+    notes: [{ ...note, kind: "随想", body: "下周讲陶瓷烧制" }],
+    library: [
+      {
+        id: "book",
+        title: "陶瓷工艺",
+        desc: "",
+        tag: "工艺",
+        body: ["手记"],
+        ask: "",
+        time: 12,
+      },
+    ],
+  };
+  assert.equal(pick(state)[0].article.customId, "book");
+  assert.match(pick(state)[0].reason, /笔记/);
+  assert.match(
+    pick({ ...initial, stars: ["手工陶瓷"], library: state.library })[0].reason,
+    /收藏/,
+  );
+  assert.ok(
+    pick({ ...initial, notes: [{ ...note, body: "小提琴指法" }] }).every(
+      (p) => !p.reason.includes("提问"),
+    ),
+  );
+  assert.equal(
+    catalog(
+      {
+        ...state,
+        library: [
+          {
+            ...state.library[0],
+            origin: { url: "javascript:alert(1)" },
+          } as (typeof state.library)[0],
+        ],
+      },
+      [],
+    )[0].origin,
+    undefined,
+  );
+});
+test("沿已保存学习进度补基础、练习、进阶与到期回看，换题优先处理刚问的问题", () => {
+  const plan = begin(
+    "数学",
+    { goal: "", minutes: 10, level: "刚接触" },
+    {
+      answer: "试读",
+      quiz: "试一试",
+      path: [
+        { title: "贝叶斯定理", aim: "理解条件概率" },
+        { title: "梯度下降", aim: "理解神经网络" },
+      ],
+    },
+  )!;
+  const state = (grade: "retry" | "partial" | "applied") => ({
+    ...initial,
+    notes: [
+      {
+        ...note,
+        kind: "随想",
+        study: updatePlan(
+          plan,
+          0,
+          "grade",
+          {
+            answer: "说明",
+            quiz: "下一题",
+            assessment: { grade, evidence: "答案" },
+          },
+          day,
+        ),
+      },
+    ],
+  });
+  assert.match(pick(state("retry"))[0].reason, /补基础/);
+  assert.match(pick(state("partial"))[0].reason, /再练一次/);
+  assert.match(pick(state("applied"))[0].reason, /接着学/);
+  assert.match(pick(state("applied"))[0].article.title, /梯度/);
+  assert.match(pick(state("applied"), "2026-12-18")[0].reason, /到期复习/);
+  const before = state("retry");
+  assert.match(
+    pick({ ...initial, notes: [{ ...note, time: 200 }, ...before.notes] })[0]
+      .article.title,
+    /Transformer/,
+  );
+});
+test("日期轮换、换组、已读和近期推荐去重，读完仍有明确的重读入口", () => {
+  const all = catalog(initial, []);
+  const batch = (
+    skipped: string[],
+    recent: string[] = [],
+    read: string[] = [],
+    when = day,
+  ) =>
+    pickReadings(
+      all,
+      { ...initial, read },
+      when,
+      {},
+      recent,
+      skipped,
+      1,
+      3,
+    ).map((p) => p.article.title);
+  const a = batch([]),
+    b = batch(a),
+    c = batch([...a, ...b]);
+  assert.equal(new Set([...a, ...b, ...c]).size, 9);
+  assert.notDeepEqual(batch([], [], [], "2026-12-15"), a);
+  assert.ok(batch([], a, b).every((t) => ![...a, ...b].includes(t)));
+  assert.ok(
+    pick({ ...initial, read: all.map((a) => a.title) }).every((p) =>
+      p.reason.includes("重读"),
+    ),
+  );
+});
+const xml = (
+  link = "https://www.ifanr.com/123?from=rss",
+  title = "阅读 &amp; 思考",
+) =>
+  `<rss><channel><item><title>${title}</title><link><![CDATA[${link}]]></link><pubDate>Mon, 14 Dec 2026 01:00:00 GMT</pubDate><description><![CDATA[<p>正文</p><img src="a">]]></description></item></channel></rss>`;
+const now = Date.parse(day + "T12:00:00Z");
+test("只保留订阅站的文章地址、原始日期与纯文字，拒绝异常 XML、假域名和未来日期", () => {
+  const parse = (value: string) => parseFeed(value, sources[0], now);
+  const a = parse(xml())[0];
+  assert.equal(a.title, "阅读 & 思考");
+  assert.equal(a.origin?.url, "https://www.ifanr.com/123");
+  assert.equal(a.origin?.date, day);
+  assert.deepEqual(a.body, ["正文"]);
+  for (const url of [
+    "https://www.ifanr.com.fake/1",
+    "https://www.ifanr.com@fake/1",
+    "javascript:alert(1)",
+    "https://www.ifanr.com/login",
+    "http://127.0.0.1/2",
+  ]) {
+    assert.equal(parse(xml(url)).length, 0);
+  }
+  assert.equal(parse(xml().replace("2026", "2027")).length, 0);
+  assert.equal(parse(xml(undefined, "长".repeat(121))).length, 0);
+  assert.throws(() => parse("<!DOCTYPE rss><rss/>"));
+  assert.throws(() => parse("<rss>"));
+  assert.equal(
+    catalog(initial, [a, a, { ...a, title: "另一个标题" }]).filter(
+      (b) => b.origin?.url === a.origin?.url,
+    ).length,
+    1,
+  );
+});
+test("按北京时间更新公开订阅，并发合并，断网保留缓存，重试只补失败站点，收藏不会随缓存清理丢失", async () => {
+  const db = new DatabaseSync(":memory:");
+  let clock = Date.parse("2026-12-14T15:59:30Z");
+  let failed = false;
+  let calls = 0;
+  const a = parseFeed(xml(), sources[0], now)[0];
+  const state = { ...initial, stars: [a.title] };
+  const store = readingStore(
+    db,
+    () => state,
+    () => clock,
+    async (src) => {
+      calls++;
+      assert.ok(sources.includes(src));
+      if (failed && src === sources[0]) throw Error("network");
+      if (src === sources[0] && clock < now + 86400000) return [a];
+      return [
+        {
+          ...guides[1],
+          title: src.site,
+          origin: { ...guides[1].origin!, url: src.feed },
+        },
+      ];
+    },
+  );
+  try {
+    await Promise.all([store.feed(false), store.feed(false)]);
+    await store.feed(false);
+    assert.equal(calls, sources.length);
+    assert.ok(store.has(a.title, state));
+    assert.ok(store.seen([a.title]));
+    assert.ok(!store.seen(["无效"]));
+    failed = true;
+    clock += 60000;
+    const stale = await store.feed(false);
+    assert.deepEqual(stale.seen, [a.title]);
+    assert.ok(stale.items.some((item) => item.title === a.title));
+    assert.equal(stale.sources[0].updated, day);
+    assert.equal(stale.sources[1].updated, "2026-12-15");
+    assert.equal(calls, sources.length * 2);
+    failed = false;
+    assert.equal((await store.feed(true)).sources[0].updated, "2026-12-15");
+    assert.equal(calls, sources.length * 2 + 1);
+    clock += 9 * 86400000;
+    assert.deepEqual((await store.feed(false)).seen, []);
+    assert.ok(store.has(a.title, state));
+    state.stars = [];
+    clock += 86400000;
+    await store.feed(false);
+    assert.ok(!store.has(a.title, state));
+  } finally {
+    db.close();
+  }
+});

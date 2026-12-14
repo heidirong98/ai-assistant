@@ -1,3 +1,4 @@
+import { readingStore } from "./reading-store";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -30,6 +31,7 @@ export function openStore(path: string, now: () => number = Date.now) {
   return {
     auth,
     inbox,
+    readings: readingStore(db, read, now),
     reminders: reminderStore(db),
     growth,
     read,

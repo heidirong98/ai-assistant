@@ -4,7 +4,7 @@ import { store } from "../../../lib/store";
 import { feedbackText } from "../../../lib/growth";
 import { updateGrowth } from "../../../lib/growth-worker";
 import { captureFrom } from "../../../lib/pocket";
-import { articles, courses } from "../../../lib/content";
+import { courses } from "../../../lib/content";
 import { pickCourse } from "../../../lib/daily";
 import { coaching } from "../../../lib/coach";
 
@@ -61,7 +61,7 @@ export async function POST(r: Request) {
     const { title } = data;
     if (
       typeof title !== "string" ||
-      ![...articles, ...(s.library ?? [])].some((a) => a.title === title) ||
+      !db.readings.has(title, s) ||
       typeof data.value !== "boolean"
     )
       return invalid();

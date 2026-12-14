@@ -144,6 +144,7 @@ const server = spawn(
   {
     env: {
       ...process.env,
+      ZHIXING_READING_FEEDS: "off",
       ZHIXING_DB: join(temp, "test.db"),
       ZHIXING_MODEL_FILE: join(temp, "model.json"),
       ZHIXING_MODEL_MODE: "",
@@ -298,6 +299,79 @@ try {
     /亲眼观察|试过之后|寄出回信/,
   );
   await shot(mobile, "study-phone", true);
+  // No external requests in this suite. The permanent guides should work
+  // without RSS and without a model, including a disconnected first load.
+  await button(mobile, "阅读").click();
+  await visible(mobile.getByText("本地选读"));
+  const related = mobile.getByRole("button", {
+    name: /最近提问 · Transformer/,
+  });
+  await visible(related);
+  const sourceLink = mobile.getByRole("link", { name: /打开原文/ });
+  assert.match(
+    await sourceLink.getAttribute("href"),
+    /^https:\/\/(www\.3blue1brown\.com|arxiv\.org)\//,
+  );
+  assert.equal(await sourceLink.getAttribute("rel"), "noopener noreferrer");
+  await shot(mobile, "reading-320");
+  const firstTitle = await related.locator("strong").innerText();
+  await related.click();
+  await visible(mobile.getByText("知行导读"));
+  await until(
+    async () => (await state()).read.includes(firstTitle),
+    "打开导读后应记为已读",
+  );
+  await button(mobile, "收藏").click();
+  await visible(button(mobile, "已收藏"));
+  await button(mobile, "返回").click();
+  await visible(related);
+  assert.equal(await related.locator("strong").innerText(), firstTitle);
+  await button(mobile, "换一篇").click();
+  assert.equal(await mobile.getByText(firstTitle, { exact: true }).count(), 0);
+  await button(mobile, "来信").click();
+
+  const deskPicks = await ctx.newPage();
+  await deskPicks.route(
+    "**/api/readings",
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await deskPicks.goto("/");
+  const selection = deskPicks
+    .locator(".selected")
+    .filter({ hasText: "今日选读" });
+  await visible(button(selection, "重试更新"));
+  await button(selection, "重试更新").click();
+  await visible(selection.getByText("本地选读"));
+  const group = () => selection.locator(".story strong").allInnerTexts();
+  const titles = await group();
+  assert.equal(titles.length, 3);
+  assert.ok(!titles.includes(firstTitle));
+  const change = button(selection, "换一组");
+  await change.focus();
+  for (let i = 0; i < 2; i++) {
+    await deskPicks.keyboard.press("Enter");
+    await until(
+      async () => !(await group()).some((t) => titles.includes(t)),
+      "换一组应避开旧组",
+    );
+    titles.push(...(await group()));
+  }
+  assert.equal(new Set(titles).size, 9);
+  await selection.scrollIntoViewIfNeeded();
+  await shot(deskPicks, "reading-desk");
+  const newTopic = letter(deskPicks).getByRole("textbox", {
+    name: "问题或笔记",
+  });
+  await newTopic.fill("贝叶斯定理");
+  await visible(selection.getByText(/当前提问 · 贝叶斯/));
+  await newTopic.fill("小提琴指法");
+  await visible(selection.getByText(/暂时没有匹配当前问题/));
+  await newTopic.fill(topic);
+  await button(deskPicks, "感知").click();
+  await button(deskPicks, "已收藏").click();
+  await visible(deskPicks.getByText(firstTitle, { exact: true }));
+  await deskPicks.close();
   await button(letter(mobile), "读《Transformer 入门》").click();
   await visible(letter(mobile).getByText(/softmax/));
   await letter(mobile).getByText("用自己的话试一试").click();

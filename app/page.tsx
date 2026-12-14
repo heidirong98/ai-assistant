@@ -1,5 +1,15 @@
 "use client";
 import { Cover } from "./cover";
+import {
+  Credit,
+  FeedStatus,
+  Original,
+  ReaderSource,
+  Reason,
+  useReadings,
+} from "./readings";
+import type { Reading as ReadingItem } from "../lib/reading-catalog";
+import type { Picked } from "../lib/reading-picks";
 import { useState, useEffect, useRef, ReactNode } from "react";
 import {
   Sun,
@@ -71,7 +81,6 @@ import {
   domains,
   defaultBio,
   defaultThemes,
-  type Article,
 } from "../lib/content";
 import { dailyPlan, pickCourse } from "../lib/daily";
 import {
@@ -82,8 +91,6 @@ import {
   type CustomArticle,
   type Note,
 } from "../lib/state";
-
-type ReadingItem = Article & { customId?: string };
 
 const pages = ["今日", "感知", "学习", "思考", "成长", "知行助手", "设置"];
 const icons = [
@@ -112,12 +119,6 @@ const clock = (v: number) =>
     minute: "2-digit",
     hour12: false,
   });
-
-function tagColorIndex(tag: string) {
-  let sum = 0;
-  for (const ch of tag) sum += ch.codePointAt(0) || 0;
-  return sum % 4;
-}
 
 function Modal({
   title,
@@ -231,7 +232,6 @@ function Study({ username }: { username: string }) {
     [name, rename] = useState(""),
     [bio, setBio] = useState(""),
     [themesText, setThemesText] = useState("");
-  const [rotation, rotate] = useState(0);
   const [libraryQuery, findBook] = useState("");
   const [notesQuery, findNote] = useState("");
   const origin = useRef<{
@@ -283,6 +283,12 @@ function Study({ username }: { username: string }) {
     entry: online && growth.view?.enabled ? growth.view.today : undefined,
     submit: privateNote,
   });
+  const readings = useReadings(
+    s,
+    now,
+    status === "ok" || status === "conflict",
+    box.tutor.session,
+  );
   const journal = { box, jot, submit: privateNote };
   const menu = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
@@ -371,16 +377,7 @@ function Study({ username }: { username: string }) {
       />
     );
 
-  const customReadings: ReadingItem[] = (s.library || []).map((c) => ({
-    title: c.title,
-    tag: c.tag,
-    img: tagColorIndex(c.tag),
-    desc: c.desc || c.body[0].slice(0, 42),
-    body: c.body,
-    ask: c.ask || "读完这一篇，哪一个判断值得放到现实中验证？",
-    customId: c.id,
-  }));
-  const allArticles: ReadingItem[] = [...customReadings, ...articles];
+  const allArticles = readings.all;
   const tags = [...new Set(allArticles.map((a) => a.tag))];
 
   const today = dailyPlan(s, now);
@@ -491,7 +488,7 @@ function Study({ username }: { username: string }) {
       if (n) return record("", n);
     } else if (id.startsWith("book:") || id.startsWith("article:")) {
       const article = id.startsWith("book:")
-        ? customReadings.find((a) => a.customId === id.slice(5))
+        ? allArticles.find((a) => a.customId === id.slice(5))
         : articles[Number(id.slice(8))];
       if (article) return start(article);
     } else if (id.startsWith("lesson:")) {
@@ -520,10 +517,14 @@ function Study({ username }: { username: string }) {
     say("原文已变更或来自另一台设备，请刷新后查看。");
   }
 
+  function markRead(a: ReadingItem) {
+    if (page === 0) readings.preserve(a.title);
+    if (!s.read.includes(a.title)) void save({ read: [...s.read, a.title] });
+  }
   function start(a: ReadingItem) {
     read(a);
     open("read");
-    if (!s.read.includes(a.title)) void save({ read: [...s.read, a.title] });
+    markRead(a);
   }
 
   function studyFromNote(n: Note) {
@@ -674,40 +675,55 @@ function Study({ username }: { username: string }) {
         title={active ? "取消收藏" : "收藏"}
         aria-label={active ? "取消收藏" : "收藏"}
         className={"icon star " + (active ? "active" : "")}
-        onClick={() =>
-          save(
+        onClick={() => {
+          if (page === 0) readings.preserve(a.title);
+          void save(
             {
               stars: active
                 ? s.stars.filter((x) => x !== a.title)
                 : [...s.stars, a.title],
             },
             active ? "已取消收藏" : "已加入感知 · 已收藏",
-          )
-        }
+          );
+        }}
       >
         <Bookmark fill={active ? "currentColor" : "none"} />
       </button>
     );
   }
 
-  function item(a: ReadingItem) {
+  function item(a: ReadingItem, pick?: Picked) {
     return (
-      <div key={(a.customId || "") + a.title} className="item">
+      <div
+        key={(a.customId || "") + a.title}
+        className={"item " + desk.reading}
+      >
         <button className="story" onClick={() => start(a)}>
           <Cover article={a} />
           <span className="summary">
             <span className="meta">
               <b className={"label c" + a.img}>{a.tag}</b>
-              {a.customId && <span className="badge-subtle">藏书</span>}
-              <Clock3 />
-              {Math.max(1, a.body.length)} 分钟
+              <Credit article={a} />
+              {!a.origin && (
+                <>
+                  <Clock3 />
+                  {Math.max(1, a.body.length)} 分钟
+                </>
+              )}
               {s.read.includes(a.title) && " · 已读"}
             </span>
             <strong>{a.title}</strong>
-            <span className="desc">{a.desc}</span>
+            {pick ? (
+              <Reason pick={pick} shelf={readings} />
+            ) : (
+              a.desc && <span className="desc">{a.desc}</span>
+            )}
           </span>
         </button>
-        {star(a)}
+        <div className={desk.readingTools}>
+          {star(a)}
+          <Original article={a} onOpen={() => markRead(a)} />
+        </div>
       </div>
     );
   }
@@ -1021,7 +1037,15 @@ function Study({ username }: { username: string }) {
     (a) =>
       (filter === "全部" || a.tag === filter) &&
       inReadingState(readingState, a.title, s.read, s.stars, !!a.customId) &&
-      contains(libraryQuery, a.title, a.tag, a.ask, a.desc, ...a.body),
+      contains(
+        libraryQuery,
+        a.title,
+        a.tag,
+        a.ask,
+        a.desc,
+        a.origin?.site,
+        ...a.body,
+      ),
   );
   const notes = s.notes.filter(
     (n) =>
@@ -1033,11 +1057,6 @@ function Study({ username }: { username: string }) {
   const [ci, li] = lesson,
     c = courses[ci],
     key = ci + "-" + li;
-  const arrangement = [
-    [7, 3, 5, 2, 6, 0],
-    [0, 6, 1, 2, 7, 4],
-    [4, 6, 1, 0, 2, 3],
-  ][pace];
   const ids = courses
     .map((_, i) => i)
     .sort(
@@ -1055,7 +1074,9 @@ function Study({ username }: { username: string }) {
     modal !== "search"
       ? []
       : [
-          ...allArticles.filter((a) => match(JSON.stringify(a))).map(item),
+          ...allArticles
+            .filter((a) => match(JSON.stringify(a)))
+            .map((a) => item(a)),
           ...ids.filter((i) => match(courses[i].join(" "))).map(course),
           ...s.notes.filter((n) => matchesNote(n, query)).map(note),
         ];
@@ -1083,7 +1104,6 @@ function Study({ username }: { username: string }) {
               key={i}
               aria-pressed={pace === i}
               onClick={() => {
-                rotate(0);
                 save(
                   { day, pace: i },
                   [
@@ -1385,16 +1405,17 @@ function Study({ username }: { username: string }) {
                           今日选读
                         </h2>
                         <button
-                          className="link"
-                          onClick={() => rotate(rotation ? 0 : 3)}
+                          className={"link " + desk.shuffle}
+                          onClick={readings.next}
                         >
                           <RefreshCw size={14} />
                           换一组
                         </button>
                       </div>
-                      {arrangement
-                        .slice(rotation, rotation + 3)
-                        .map((i) => item(articles[i]))}
+                      <FeedStatus shelf={readings} />
+                      <div aria-live="polite">
+                        {readings.picks.map((pick) => item(pick.article, pick))}
+                      </div>
                       <button className="more" onClick={() => go(1)}>
                         探索全部选读与私人藏书 <ArrowRight size={15} />
                       </button>
@@ -1465,7 +1486,7 @@ function Study({ username }: { username: string }) {
                 category={filter}
                 choose={tag}
               />
-              <div className={desk.library}>{shown.map(item)}</div>
+              <div className={desk.library}>{shown.map((a) => item(a))}</div>
               {!shown.length && (
                 <div className="empty">
                   <p>
@@ -1958,6 +1979,7 @@ function Study({ username }: { username: string }) {
                   {star(article)}
                 </span>
               </h2>
+              <ReaderSource article={article} />
               {article.body.map((p, idx) => (
                 <p key={idx}>{p}</p>
               ))}

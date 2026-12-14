@@ -1,0 +1,67 @@
+.status,
+.source {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  color: #58695e;
+  font-size: 13px;
+}
+.status details {
+  min-width: 0;
+}
+.status summary {
+  cursor: pointer;
+  line-height: 44px;
+}
+.explain {
+  line-height: 1.8;
+  margin-bottom: 12px;
+  max-width: 50em;
+}
+.explain div:first-child {
+  margin-top: 6px;
+}
+.original,
+.status button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  color: var(--pine);
+  font-weight: 500;
+  font-size: 13px;
+  text-decoration: none;
+}
+.original:hover,
+.status button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.original:focus-visible,
+.status summary:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+.source {
+  align-items: center;
+  margin: 8px 0 14px;
+}
+.reason {
+  color: var(--pine);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.credit {
+  font-size: 12px;
+  color: #58695e;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.unrelated {
+  flex-basis: 100%;
+  line-height: 1.65;
+  text-wrap: pretty;
+}

@@ -19,6 +19,14 @@ export const verses = [
   ["山光悦鸟性，潭影空人心。", "常建《题破山寺后禅院》"],
 ];
 export type Article = {
+  keywords?: string;
+  origin?: {
+    site: string;
+    date: string;
+    url: string;
+    kind: "导读" | "摘要";
+    format?: "论文" | "图解";
+  };
   title: string;
   tag: string;
   img: number;
@@ -67,6 +75,7 @@ export const articles: Article[] = [
   },
   {
     title: "庖丁为什么会停下来？",
+    keywords: "庄子 庖丁解牛 养生主",
     tag: "人文阅读",
     img: 3,
     desc: "重读《养生主》，留意熟练之后的那一刻迟疑。",
@@ -115,6 +124,7 @@ export const articles: Article[] = [
   },
   {
     title: "《定风波》里的快与慢",
+    keywords: "宋词 苏轼 古诗 诗词",
     tag: "人文阅读",
     img: 3,
     desc: "重读苏轼沙湖道中遇雨，看懂真正的松弛来自全局定力。",
