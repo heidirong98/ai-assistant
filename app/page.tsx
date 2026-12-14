@@ -50,6 +50,7 @@ import {
   Layers,
   Hourglass,
 } from "lucide-react";
+import { Discussion, Recall } from "./discussion";
 import { Assistant } from "./assistant";
 import { DueFollowups } from "./assistant-followups";
 import assistantStyles from "./assistant.module.css";
@@ -259,7 +260,9 @@ function Study({ username }: { username: string }) {
   const [growthTab, chooseGrowth] = useState("判断足迹");
   const [returnTo, returnFrom] = useState<{
     key: string;
-    label: "今日" | "阅读";
+    label: "今日" | "阅读" | "思考" | "助手";
+    thought?: string;
+    extra?: string;
     page: number;
     scroll: number;
     sheet: number;
@@ -439,7 +442,7 @@ function Study({ username }: { username: string }) {
     )
       history.replaceState(null, "", location.pathname + location.search);
     if (i === 5 && page !== 5) setQuick(false);
-    if (i !== 5) returnFrom(undefined);
+    if (i !== 5 || (page === 5 && returnTo?.thought)) returnFrom(undefined);
     setPage(i);
     setMobile(false);
     open("");
@@ -451,6 +454,30 @@ function Study({ username }: { username: string }) {
     }
   }
 
+  function discuss(n: Note, material?: ReadingItem, extra?: string) {
+    const key = "thought:" + n.id;
+    returnFrom({
+      key,
+      label: material
+        ? "阅读"
+        : page === 0
+          ? "今日"
+          : page === 5
+            ? "助手"
+            : "思考",
+      page,
+      thought: n.id,
+      material,
+      extra,
+      scroll: window.scrollY,
+      sheet:
+        origin.current?.scroll ??
+        document.querySelector("dialog")?.scrollTop ??
+        0,
+    });
+    go(5);
+  }
+  const thought = s.notes.find((n) => n.id === returnTo?.thought);
   function askWith(
     text: string,
     origin: "今日" | "阅读",
@@ -595,7 +622,7 @@ function Study({ username }: { username: string }) {
     open("");
   }
 
-  async function storeNote(forcePrivate?: boolean) {
+  async function storeNote(forcePrivate?: boolean, chat = false) {
     if (!draft?.body.trim()) return;
     const prev = s.notes.find((x) => x.id === draft.id);
     const createdAt =
@@ -635,8 +662,11 @@ function Study({ username }: { username: string }) {
         { notes: [n, ...s.notes.filter((x) => x.id !== n.id)] },
         wantPublic ? "已定稿并陈列于公开前庭" : "已存入私密内院",
       )
-    )
+    ) {
+      const fromRead = origin.current?.modal === "read";
       returnToSource(true);
+      if (chat) discuss(n, fromRead ? article : undefined);
+    }
   }
 
   async function storeCustomArticle() {
@@ -1445,6 +1475,7 @@ function Study({ username }: { username: string }) {
                   <Jot
                     {...jot("desk")}
                     learn={studyFromNote}
+                    discuss={(n) => discuss(n)}
                     source="书桌快记"
                     notes={s.notes}
                     submit={privateNote}
@@ -1573,7 +1604,21 @@ function Study({ username }: { username: string }) {
                 category={kindFilter}
                 choose={setKindFilter}
               />
-              {notes.map(note)}
+              {notes.map((n) => (
+                <div key={n.id}>
+                  {note(n)}
+                  <button
+                    className="link"
+                    style={{ minHeight: 44 }}
+                    onClick={() => discuss(n)}
+                  >
+                    <Sparkles size={15} />{" "}
+                    {s.chat.some((m) => m.agent?.thoughtId === n.id)
+                      ? "继续讨论"
+                      : "和小橘聊聊"}
+                  </button>
+                </div>
+              ))}
               {!notes.length && (
                 <div className="empty">
                   <Feather />
@@ -1713,48 +1758,72 @@ function Study({ username }: { username: string }) {
                   返回{returnTo.label}
                 </button>
               )}
-              <Assistant
-                model={modelConfig}
-                growth={growth.view}
-                notes={s.notes}
-                messages={s.chat}
-                refresh={refresh}
-                quick={{
-                  active: quick,
-                  draft: q,
-                  edit: ask,
-                  toggle: setQuick,
-                  box: chatBox(true),
-                  waiting,
-                  clear: () => {
-                    if (
-                      confirm(
-                        "清空推演记录和直接引用它们的成长判断？已采纳的跟进和复盘会保留。",
-                      )
+              {thought ? (
+                <Discussion
+                  key={thought.id}
+                  note={thought}
+                  notes={s.notes}
+                  messages={s.chat}
+                  model={modelConfig}
+                  extra={returnTo?.extra}
+                  draft={q}
+                  edit={ask}
+                  refresh={refresh}
+                  save={privateNote}
+                />
+              ) : (
+                <Assistant
+                  recall={
+                    q.trim() && (
+                      <Recall
+                        text={q}
+                        notes={s.notes}
+                        open={(n) => discuss(n, undefined, "新问题：" + q)}
+                      />
                     )
-                      void save({ chat: [] });
-                  },
-                }}
-                reading={
-                  context
-                    ? {
-                        title: context.title,
-                        body: context.body,
-                        remove: detach,
-                      }
-                    : undefined
-                }
-                source={(source, label) => (
-                  <button
-                    className={assistantStyles.link}
-                    onClick={() => openSource(source)}
-                  >
-                    {label}
-                    <ArrowUpRight size={14} />
-                  </button>
-                )}
-                journal={journal}
-              />
+                  }
+                  model={modelConfig}
+                  growth={growth.view}
+                  notes={s.notes}
+                  messages={s.chat}
+                  refresh={refresh}
+                  quick={{
+                    active: quick,
+                    draft: q,
+                    edit: ask,
+                    toggle: setQuick,
+                    box: chatBox(true),
+                    waiting,
+                    clear: () => {
+                      if (
+                        confirm(
+                          "清空推演记录和直接引用它们的成长判断？已采纳的跟进和复盘会保留。",
+                        )
+                      )
+                        void save({ chat: [] });
+                    },
+                  }}
+                  reading={
+                    context
+                      ? {
+                          title: context.title,
+                          body: context.body,
+                          remove: detach,
+                        }
+                      : undefined
+                  }
+                  source={(source, label) => (
+                    <button
+                      className={assistantStyles.link}
+                      onClick={() => openSource(source)}
+                    >
+                      {label}
+                      <ArrowUpRight size={14} />
+                    </button>
+                  )}
+                  journal={journal}
+                />
+              )}
             </>
           )}
 
@@ -1990,7 +2059,19 @@ function Study({ username }: { username: string }) {
               ))}
               <CompareReading article={article} />
               <blockquote>{article.ask}</blockquote>
+              <Recall
+                text={[article.title, ...article.body].join("\n")}
+                notes={s.notes.filter((n) => n.source !== article.title)}
+                open={(n) =>
+                  discuss(
+                    n,
+                    article,
+                    "新文章：" + article.title + "\n" + article.body.join("\n"),
+                  )
+                }
+              />
               <Jot
+                discuss={(n) => discuss(n, article)}
                 key={article.title}
                 {...jot("read:" + article.title)}
                 source={article.title}
@@ -2260,6 +2341,15 @@ function Study({ username }: { username: string }) {
                   >
                     {draft.public ? "定稿并公开" : "保存至内院"}
                   </button>
+                  {!draft.public && (
+                    <button
+                      className="plain"
+                      disabled={!draft.body.trim()}
+                      onClick={() => void storeNote(true, true)}
+                    >
+                      保存并讨论
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

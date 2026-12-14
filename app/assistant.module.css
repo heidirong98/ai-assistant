@@ -438,3 +438,39 @@
   color: #374d42;
   line-height: 1.8;
 }
+.recall {
+  background: #f2f6ef;
+  color: var(--ink);
+  margin: 14px 0;
+  padding: 16px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+.recall button {
+  min-height: 44px;
+}
+.thought {
+  white-space: pre-wrap;
+  line-height: 1.85;
+  display: block;
+  margin: 12px 0;
+}
+.reply {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  margin: 12px 0;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font: inherit;
+  line-height: 1.65;
+}
+.thought input[type="checkbox"] {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  accent-color: var(--pine);
+}

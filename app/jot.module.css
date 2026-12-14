@@ -112,3 +112,11 @@
 .related[open] svg {
   transform: rotate(180deg);
 }
+.actions {
+  flex-wrap: wrap;
+}
+.actions button:first-child:not(:last-child) {
+  background: transparent;
+  color: var(--pine);
+  border: 1px solid var(--line);
+}

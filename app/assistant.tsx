@@ -31,6 +31,7 @@ type Props = {
   journal: Journal;
   source: (item: Source, label: string) => ReactNode;
   reading?: { title: string; body: string[]; remove: (sent?: boolean) => void };
+  recall?: ReactNode;
   questionDraft?: { value: string; edit: (value: string) => void };
   quick?: {
     active: boolean;
@@ -52,6 +53,7 @@ export function Assistant({
   source,
   reading,
   journal,
+  recall,
   questionDraft,
   quick,
 }: Props) {
@@ -177,6 +179,7 @@ export function Assistant({
               <ArrowUpRight size={15} />
             </a>
           </div>
+          {!busy && recall}
           {useGoal && <p className={ui.goal}>长期目标 · {growth.goal}</p>}
           {!connected && (
             <p className={ui.muted}>

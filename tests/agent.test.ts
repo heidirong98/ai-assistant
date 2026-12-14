@@ -482,3 +482,28 @@ test("独立网页查询限官方服务和明确确认的搜索词，只能分�
     ModelError,
   );
 });
+
+test("思考讨论只带上指定材料，不能串接其他思考的问答", async (t) => {
+  const { input, run, respond, calls, db, models } = setup(t);
+  const data = {
+    ...input,
+    book: false,
+    thoughtId: "first",
+    material: "订房量上升",
+  };
+  const first = await run(data, respond({ content: "对照组呢？" }));
+  const next = { ...data, parent: first.agent!.id, q: "看同期的变化" };
+  assert.throws(() =>
+    prepareAgent(db, models, { ...next, thoughtId: "second" }),
+  );
+  assert.throws(() =>
+    prepareAgent(db, models, { ...data, thoughtId: "missing" }),
+  );
+  await run(next, respond({ content: "再核算增量。" }));
+  assert.equal(db.read().chat[0].agent?.thoughtId, "first");
+  assert.equal(
+    JSON.parse(calls[1].messages[1].content).lastExchange.answer,
+    "对照组呢？",
+  );
+  assert.doesNotMatch(JSON.stringify(calls), /无关的家事|八单/);
+});

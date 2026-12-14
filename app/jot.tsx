@@ -92,6 +92,7 @@ export function Jot({
   reading = false,
   lesson = false,
   initialKind,
+  discuss,
   learn,
 }: ReturnType<ReturnType<typeof useJots>> & {
   source: string;
@@ -101,16 +102,18 @@ export function Jot({
   reading?: boolean;
   lesson?: boolean;
   initialKind?: string;
+  discuss?: (n: Note) => void;
   learn?: (n: Note) => void;
 }) {
   const title = reading ? "随文思考" : lesson ? "研习笔记" : "随手记";
   const kind = draft.kind ?? initialKind ?? (lesson ? "复盘" : undefined);
   const lock = useRef(false);
+  const retry = useRef<Note | null>(null);
   const [busy, wait] = useState(false);
   const [saved, receipt] = useState<Note>();
   const [status, report] = useState("");
   const [open, expand] = useState(!!draft.body);
-  async function store() {
+  async function store(chat = false) {
     if (!draft.body.trim() || lock.current) return;
     lock.current = true;
     wait(true);
@@ -125,8 +128,18 @@ export function Jot({
         createdAt: time,
         public: false,
       };
+      const prior = retry.current;
+      if (
+        prior &&
+        prior.body === newNote.body &&
+        prior.source === source &&
+        prior.kind === newNote.kind
+      )
+        Object.assign(newNote, prior);
+      retry.current = newNote;
       const ok = await submit(newNote);
       if (ok) {
+        retry.current = null;
         receipt(newNote);
         set({ body: "" });
         report(
@@ -139,6 +152,7 @@ export function Jot({
                 : "已存入私密思考。",
         );
         expand(false);
+        if (chat && ok === true) discuss?.(newNote);
       } else report("还没保存，文字已保留。");
     } catch {
       report("还没保存，文字已保留。");
@@ -217,7 +231,10 @@ export function Jot({
             disabled={busy}
           />
           <div className={ui.actions}>
-            <button disabled={busy || !draft.body.trim()} onClick={store}>
+            <button
+              disabled={busy || !draft.body.trim()}
+              onClick={() => store()}
+            >
               <BookmarkCheck size={16} />
               {busy
                 ? "保存中…"
@@ -229,6 +246,14 @@ export function Jot({
                       ? "保存思考"
                       : "保存快记"}
             </button>
+            {discuss && (
+              <button
+                disabled={busy || !draft.body.trim()}
+                onClick={() => store(true)}
+              >
+                保存并讨论
+              </button>
+            )}
           </div>
         </>
       )}
