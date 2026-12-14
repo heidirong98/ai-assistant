@@ -1,8 +1,10 @@
 "use client";
+import { ReadingBody, TranslatedPage } from "./reading-translation";
 import { Cover } from "./cover";
 import {
   Credit,
   FeedStatus,
+  ReadingTabs,
   Original,
   ReaderSource,
   CompareReading,
@@ -744,19 +746,20 @@ function Study({ username }: { username: string }) {
               )}
               {s.read.includes(a.title) && " · 已读"}
             </span>
-            <strong>{a.title}</strong>
+            <strong>{a.zh?.title ?? a.title}</strong>
             {pick ? (
               <>
                 <ReadingAngle article={a} />
                 <Reason pick={pick} shelf={readings} />
               </>
             ) : (
-              a.desc && <span className="desc">{a.desc}</span>
+              a.desc && <span className="desc">{a.zh?.summary ?? a.desc}</span>
             )}
           </span>
         </button>
         <div className={desk.readingTools}>
           {star(a)}
+          <TranslatedPage article={a} onOpen={() => markRead(a)} />
           <Original article={a} onOpen={() => markRead(a)} />
         </div>
       </div>
@@ -1079,6 +1082,8 @@ function Study({ username }: { username: string }) {
         a.ask,
         a.desc,
         a.origin?.site,
+        a.zh?.title,
+        a.zh?.summary,
         ...a.body,
       ),
   );
@@ -1441,12 +1446,14 @@ function Study({ username }: { username: string }) {
                         </h2>
                         <button
                           className={"link " + desk.shuffle}
+                          disabled={!readings.canChange}
                           onClick={readings.next}
                         >
                           <RefreshCw size={14} />
-                          换一组
+                          {readings.restart ? "再看一轮" : "换一组"}
                         </button>
                       </div>
+                      <ReadingTabs shelf={readings} />
                       <FeedStatus shelf={readings} />
                       <div aria-live="polite">
                         {readings.picks.map((pick) => item(pick.article, pick))}
@@ -2025,7 +2032,7 @@ function Study({ username }: { username: string }) {
           {modal === "read" && (
             <article>
               <h2>
-                {article.title}
+                {article.zh?.title ?? article.title}
                 <span className="row" style={{ gap: 6 }}>
                   {article.customId && (
                     <button
@@ -2054,9 +2061,7 @@ function Study({ username }: { username: string }) {
                 </span>
               </h2>
               <ReaderSource article={article} />
-              {article.body.map((p, idx) => (
-                <p key={idx}>{p}</p>
-              ))}
+              <ReadingBody article={article} key={article.title} />
               <CompareReading article={article} />
               <blockquote>{article.ask}</blockquote>
               <Recall

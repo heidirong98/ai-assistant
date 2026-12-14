@@ -51,10 +51,12 @@ import { guessKind, type Letter } from "../../../lib/letter";
 import { PocketAssistant } from "./pocket-assistant";
 import { DueFollowups } from "../../assistant-followups";
 import { GrowthCoach, type GrowthView } from "./coach";
+import { ReadingBody, TranslatedPage } from "../../reading-translation";
 import { Cover } from "../../cover";
 import {
   Credit,
   FeedStatus,
+  ReadingTabs,
   Original,
   ReaderSource,
   CompareReading,
@@ -120,7 +122,7 @@ function Stories({
                       " min"}
               </span>
             </span>
-            <strong>{a.title}</strong>
+            <strong>{a.zh?.title ?? a.title}</strong>
             {a.origin && <Credit article={a} />}
           </span>
           {book.state.stars.includes(a.title) ? (
@@ -168,7 +170,17 @@ function Explore({
         book.state.stars,
         !!a.customId,
       ) &&
-      contains(query, a.title, a.tag, a.desc, a.ask, a.origin?.site, ...a.body),
+      contains(
+        query,
+        a.title,
+        a.tag,
+        a.desc,
+        a.ask,
+        a.origin?.site,
+        a.zh?.title,
+        a.zh?.summary,
+        ...a.body,
+      ),
   );
   return (
     <div className={css.stack}>
@@ -378,19 +390,13 @@ function greeting(clock: Date) {
   return "晚上好";
 }
 
-function readingFor(
-  s: State,
-  clock: Date,
-  guestPace: number | null,
-  pick: Article,
-) {
+function readingFor(s: State, clock: Date, guestPace: number | null) {
   const plan = dailyPlan(s, clock);
   const pace = guestPace ?? plan.pace;
   return {
     ...plan,
     pace,
     verse: verses[clock.getDay()],
-    pick,
   };
 }
 
@@ -547,13 +553,9 @@ export function Pocket() {
   const day = clock?.toLocaleDateString("sv-SE");
   const today =
     reading && tab === 0 && clock
-      ? readingFor(
-          s,
-          clock,
-          ready ? null : guestPace,
-          readings.picks[0].article,
-        )
+      ? readingFor(s, clock, ready ? null : guestPace)
       : null;
+  const pick = readings.picks[0]?.article;
   const starred = story && s.stars.includes(story.title);
   const reviews = useMemo(() => linkedReviews(s.notes), [s.notes]);
   const visible = s.notes.filter(
@@ -623,11 +625,9 @@ export function Pocket() {
           </div>
           <div className={css.reader}>
             <span className={css.tagBadge}>{story.tag}</span>
-            <h1>{story.title}</h1>
+            <h1>{story.zh?.title ?? story.title}</h1>
             <ReaderSource article={story} />
-            {story.body.map((p, i) => (
-              <p key={i}>{p}</p>
-            ))}
+            <ReadingBody article={story} />
             <CompareReading article={story} />
             <div className={css.quote}>
               <span className={css.quoteLabel}>思考提示</span>
@@ -830,44 +830,57 @@ export function Pocket() {
                     </div>
                     <div className={css.sectionHead}>
                       <h2>今日短读</h2>
-                      <button className={css.link} onClick={readings.next}>
-                        <RefreshCw size={13} />
-                        换一篇
-                      </button>
-                    </div>
-                    <div className={css.recommendation} aria-live="polite">
                       <button
-                        className={css.feature}
-                        onClick={() => open(today.pick)}
+                        className={css.link}
+                        disabled={!readings.canChange}
+                        onClick={readings.next}
                       >
-                        <span className={css.featureBody}>
-                          <span className={css.featureMeta}>
-                            <span className={css.tagBadge}>
-                              {today.pick.tag}
-                            </span>
-                            {s.read.includes(today.pick.title) && "已读"}
-                          </span>
-                          <strong>{today.pick.title}</strong>
-                          <Reason pick={readings.picks[0]} shelf={readings} />
-                        </span>
-                        <Cover
-                          article={today.pick}
-                          className={css.emblem + " " + css.emblemFeature}
-                          fallback={
-                            <Emblem img={today.pick.img} size="feature" />
-                          }
-                        />
-                        <ReadingAngle article={today.pick} />
+                        <RefreshCw size={13} />
+                        {readings.restart ? "再看一轮" : "换一篇"}
                       </button>
-                      <div className={css.readingCredit}>
-                        <Credit article={today.pick} />
-                        <Original
-                          article={today.pick}
-                          onOpen={() => markRead(today.pick)}
-                        />
-                      </div>
                     </div>
-                    <FeedStatus shelf={readings} />
+                    {ready && (
+                      <div>
+                        <ReadingTabs shelf={readings} />
+                        <FeedStatus shelf={readings} />
+                      </div>
+                    )}
+                    {pick && (
+                      <div className={css.recommendation} aria-live="polite">
+                        <button
+                          className={css.feature}
+                          onClick={() => open(pick)}
+                        >
+                          <span className={css.featureBody}>
+                            <span className={css.featureMeta}>
+                              <span className={css.tagBadge}>{pick.tag}</span>
+                              {s.read.includes(pick.title) && "已读"}
+                            </span>
+                            <strong>{pick.zh?.title ?? pick.title}</strong>
+                            <Reason pick={readings.picks[0]} shelf={readings} />
+                          </span>
+                          <Cover
+                            article={pick}
+                            className={css.emblem + " " + css.emblemFeature}
+                            fallback={<Emblem img={pick.img} size="feature" />}
+                          />
+                          <ReadingAngle article={pick} />
+                        </button>
+                        <div className={css.readingCredit}>
+                          <Credit article={pick} />
+                          <div className={css.readingLinks}>
+                            <TranslatedPage
+                              article={pick}
+                              onOpen={() => markRead(pick)}
+                            />
+                            <Original
+                              article={pick}
+                              onOpen={() => markRead(pick)}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     <div className={css.verseBox}>
                       <p>{today.verse[0].replace("，", "，\n")}</p>
                       <small>— {today.verse[1]}</small>

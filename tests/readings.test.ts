@@ -5,7 +5,8 @@ import { initial, type State } from "../lib/state";
 import { begin, updatePlan } from "../lib/learning";
 import { catalog, guides, companion } from "../lib/reading-catalog";
 import { parseFeed, sources } from "../lib/reading-feeds";
-import { pickReadings } from "../lib/reading-picks";
+import { translatedPage, withChinese } from "../lib/reading-chinese";
+import { pickReadings, publishedWithin } from "../lib/reading-picks";
 import { readingStore } from "../lib/reading-store";
 
 const day = "2026-12-14";
@@ -18,7 +19,7 @@ const note = {
 };
 const s = { ...initial, notes: [note] };
 const pick = (state: State, when = day) =>
-  pickReadings(catalog(state, []), state, when, {}, [], [], 1, 3);
+  pickReadings(catalog(state, []), state, when, {}, [], [], 1, 3, "library");
 test("多种问题、私人藏书、收藏和陌生主题，理由只引用匹配词", () => {
   const selected = pick(s);
   assert.match(selected[0].reason, /最近提问 · Transformer/);
@@ -139,6 +140,7 @@ test("日期轮换、换组、已读和近期推荐去重，读完仍有明确�
       skipped,
       1,
       3,
+      "library",
     ).map((p) => p.article.title);
   const a = batch([]),
     b = batch(a),
@@ -287,7 +289,7 @@ test("质量先于时效和匹配度。快讯、广告、无正文、无对照�
       (a) => a.title === legacy.title,
     ),
   );
-  assert.deepEqual(pickReadings([legacy], s, day, {}, [], [], 1, 3), []);
+  assert.deepEqual(pickReadings([legacy], s, day, {}, [], [], 1, 3, 7), []);
   assert.equal(
     pickReadings(
       [screened, { ...screened, title: "另一篇文章" }, legacy],
@@ -298,6 +300,7 @@ test("质量先于时效和匹配度。快讯、广告、无正文、无对照�
       [],
       1,
       3,
+      7,
     ).length,
     1,
   );
@@ -310,6 +313,7 @@ test("质量先于时效和匹配度。快讯、广告、无正文、无对照�
     guides.slice(1).map((a) => a.title),
     1,
     3,
+    "library",
   );
   assert.equal(last.length, 1, "不从看过的组里凑满三篇");
 });
@@ -341,6 +345,7 @@ test("原文、对读和思考角度必须可追溯，专题不能只匹配泛�
       [],
       1,
       3,
+      "library",
     ).every((p) => p.unrelated),
   );
 });
@@ -356,6 +361,146 @@ test("专栏正常但没有符合条件的新文不算更新失败", async () =>
     const result = await store.feed(false);
     assert.equal(result.items.length, 0);
     assert.ok(result.sources.every((s) => s.updated === day));
+  } finally {
+    db.close();
+  }
+});
+
+test("近 7 天和近 30 天以原文的北京时间日期为准，不让旧推荐、收藏或经典补位", () => {
+  const entry = parseFeed(xml(), sources[0], now)[0];
+  const make = (date: string) => ({
+    ...entry,
+    title: "近况 " + date,
+    angle: "判断 " + date,
+    origin: {
+      ...entry.origin!,
+      date,
+      url: entry.origin!.url.replace("example", date),
+    },
+  });
+  const dates = [
+    "2006-03-01",
+    "2026-11-14",
+    "2026-11-15",
+    "2026-12-07",
+    "2026-12-08",
+    "2026-12-14",
+    "2026-12-15",
+    "2026-02-30",
+    "2026-12",
+  ];
+  const rows = dates.map(make);
+  const all = catalog(initial, rows);
+  const dated = (range: 7 | 30, seen: string[] = [], skipped: string[] = []) =>
+    pickReadings(all, initial, day, {}, seen, skipped, 1, 12, range).map(
+      (p) => p.article.origin!.date,
+    );
+  assert.deepEqual(dated(7), ["2026-12-14", "2026-12-08"]);
+  assert.deepEqual(dated(30), [
+    "2026-12-14",
+    "2026-12-08",
+    "2026-12-07",
+    "2026-11-15",
+  ]);
+  assert.deepEqual(dated(7, [rows[5].title], [rows[4].title]), ["2026-12-14"]);
+  assert.deepEqual(pickReadings(guides, s, day, {}, [], [], 1, 3, 7), []);
+  assert.ok(rows.every((a) => !publishedWithin(a, day, "library")));
+  assert.equal(publishedWithin(rows[4], "2026-12-15", 7), false);
+  assert.equal(publishedWithin(rows[5], "2026-12-15", 7), true);
+  assert.equal(
+    parseFeed(
+      xml().replace("14 Dec 2026 01", "14 Nov 2026 15"),
+      sources[0],
+      now,
+    ).length,
+    0,
+  );
+  assert.equal(
+    parseFeed(
+      xml().replace("14 Dec 2026 01", "14 Nov 2026 16"),
+      sources[0],
+      now,
+    )[0].origin?.date,
+    "2026-11-15",
+  );
+});
+
+test("中文摘译保留英文原题、收藏键和公开网址，无法翻译的站点另给摘译", () => {
+  const url =
+    "https://news.mit.edu/2026/reasoning-system-guides-llms-choose-best-problem-solving-strategy-1210";
+  const fromFeed = parseFeed(xml(), sources[0], now)[0];
+  const raw = {
+    ...fromFeed,
+    title: "Choosing a strategy",
+    origin: { ...fromFeed.origin!, url },
+  };
+  const localized = withChinese(raw);
+  assert.match(localized.zh!.title, /大语言模型/);
+  assert.equal(localized.title, raw.title);
+  const target = new URL(translatedPage(localized)!);
+  assert.equal(target.hostname, "translate.google.com");
+  assert.equal(target.searchParams.get("u"), url);
+  assert.equal(target.searchParams.get("tl"), "zh-CN");
+  assert.equal(
+    translatedPage({
+      ...raw,
+      origin: { ...raw.origin, url: "https://news.mit.edu.fake/path" },
+    }),
+    undefined,
+  );
+  assert.equal(translatedPage(fromFeed), undefined);
+  assert.equal(translatedPage({ ...raw, origin: undefined }), undefined);
+  const hotel = guides.find((g) => g.origin?.site.startsWith("康奈尔"))!;
+  assert.match(hotel.zh!.summary, /可售房收入/);
+  assert.equal(translatedPage(hotel), undefined);
+  assert.ok(
+    pickReadings(
+      [localized],
+      initial,
+      day,
+      { question: "怎样选解题策略" },
+      [],
+      [],
+      1,
+      3,
+      7,
+    )[0].reason.includes("提问"),
+  );
+});
+
+test("泛词也会和下降不作匹配依据，梯度下降仍是可用的主题", () => {
+  const batch = pick({
+    ...initial,
+    notes: [{ ...note, body: "今天也会下降吗" }],
+  });
+  assert.ok(batch.every((p) => !p.reason.includes("提问")));
+  assert.match(
+    pick({ ...initial, notes: [{ ...note, body: "解释梯度下降" }] })[0].reason,
+    /梯度下降/,
+  );
+});
+
+test("同一天稍后重新打开仍能查到新文，四小时内复用检查结果", async () => {
+  const db = new DatabaseSync(":memory:");
+  let clock = Date.parse(day + "T00:00:00Z");
+  let calls = 0;
+  const store = readingStore(
+    db,
+    () => initial,
+    () => clock,
+    async () => {
+      calls++;
+      return [];
+    },
+  );
+  try {
+    await store.feed(false);
+    clock += 3 * 3600000;
+    await store.feed(false);
+    assert.equal(calls, sources.length);
+    clock += 3600000;
+    await store.feed(false);
+    assert.equal(calls, sources.length * 2);
   } finally {
     db.close();
   }

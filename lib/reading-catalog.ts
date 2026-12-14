@@ -1,3 +1,4 @@
+import { withChinese } from "./reading-chinese";
 import { articles, type Article } from "./content";
 import type { State } from "./state";
 
@@ -247,7 +248,7 @@ export const guides = [
     "原典",
     "历史 人才 招聘 判断 管理 古文",
   ),
-];
+].map(withChinese);
 
 // Each pair uses a different test or argument. Keep links in the reviewed
 // catalog instead of following URLs supplied by a feed.
@@ -312,5 +313,5 @@ export function catalog(s: State, items: Article[]): Reading[] {
     titles.add(a.title);
     return true;
   });
-  return [...books, ...articles, ...guides, ...extra];
+  return [...books, ...articles, ...guides, ...extra.map(withChinese)];
 }

@@ -303,6 +303,12 @@ try {
   // without RSS and without a model, including a disconnected first load.
   await button(mobile, "阅读").click();
   await visible(mobile.getByText("本地选读"));
+  await visible(mobile.getByText(/未开启专栏更新/));
+  assert.equal(
+    await button(mobile, "近 7 天").getAttribute("aria-pressed"),
+    "true",
+  );
+  await button(mobile, "经典与藏书").click();
   const related = mobile.getByRole("button", {
     name: /最近提问 · Transformer/,
   });
@@ -321,6 +327,14 @@ try {
   const firstTitle = await related.locator("strong").innerText();
   await related.click();
   await visible(mobile.getByText("知行导读"));
+  const translationLink = mobile.getByRole("link", { name: /用 Google 翻译/ });
+  const translatedURL = new URL(await translationLink.getAttribute("href"));
+  assert.equal(translatedURL.hostname, "translate.google.com");
+  assert.equal(translatedURL.searchParams.get("tl"), "zh-CN");
+  assert.equal(
+    await translationLink.getAttribute("rel"),
+    "noopener noreferrer",
+  );
   await visible(mobile.getByRole("link", { name: /对照读/ }));
   await shot(mobile, "paired-guide", true);
   await until(
@@ -349,6 +363,7 @@ try {
   await visible(button(selection, "重试更新"));
   await button(selection, "重试更新").click();
   await visible(selection.getByText("本地选读"));
+  await button(selection, "经典与藏书").click();
   const group = () => selection.locator(".story strong").allInnerTexts();
   const titles = await group();
   assert.equal(titles.length, 3);
@@ -383,6 +398,105 @@ try {
   await button(deskPicks, "已收藏").click();
   await visible(deskPicks.getByText(firstTitle, { exact: true }));
   await deskPicks.close();
+
+  // Current and older articles use the same local fixture on every date.
+  const fresh = await ctx.newPage();
+  const dateAgo = (days) =>
+    new Date(Date.now() - days * 86400000).toLocaleDateString("sv-SE", {
+      timeZone: "Asia/Shanghai",
+    });
+  const example = {
+    title:
+      "Reasoning system guides LLMs to choose the best problem-solving strategy",
+    origin: {
+      site: "MIT News · 研究",
+      kind: "摘要",
+      selection: "专栏筛选",
+      date: dateAgo(1),
+      url: "https://news.mit.edu/2026/reasoning-system-guides-llms-choose-best-problem-solving-strategy-1210",
+    },
+    img: 0,
+    desc: "An example.",
+    body: ["An example."],
+    angle: "举例",
+    tag: "AI 前沿",
+    ask: "如何验证？",
+  };
+  await fresh.route("**/api/readings", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({
+          json: {
+            sources: [{ site: example.origin.site, updated: dateAgo(0) }],
+            seen: [],
+            items: [
+              example,
+              {
+                ...example,
+                title: "较早的对照文章",
+                angle: "另一种方法",
+                origin: {
+                  ...example.origin,
+                  url: "https://news.mit.edu/2026/older",
+                  date: dateAgo(15),
+                },
+              },
+            ],
+          },
+        }),
+  );
+  await fresh.goto("/");
+  const shelf = fresh.locator(".selected").filter({ hasText: "今日选读" });
+  const exampleTitle = shelf.getByText("怎样让大语言模型选对解题策略？");
+  await visible(exampleTitle);
+  assert.equal(await shelf.locator(".story").count(), 1);
+  await button(shelf, "近 30 天").click();
+  await visible(shelf.getByText("较早的对照文章"));
+  await button(shelf, "近 7 天").click();
+  await exampleTitle.click();
+  await visible(fresh.getByText(/AlgoPilot 先引导/));
+  await fresh.getByText("对照英文摘要").click();
+  await visible(fresh.getByText(example.title, { exact: true }).first());
+  await shot(fresh, "bilingual");
+  let translations = 0;
+  await fresh.route("**/api/model", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        baseUrl: "https://example.org/v1",
+        version: "test",
+        model: "测试模型",
+      },
+    }),
+  );
+  await fresh.route("**/api/readings/translate", (route) => {
+    const body = route.request().postDataJSON();
+    assert.deepEqual(body, {
+      text: "An example.",
+      modelVersion: "test",
+      consent: true,
+    });
+    translations++;
+    return translations === 1
+      ? route.fulfill({ status: 502 })
+      : route.fulfill({ json: { translation: "一个例子。" } });
+  });
+  const passageToggle = fresh.getByText("翻译英文段落", { exact: true });
+  await passageToggle.click();
+  const originalText = fresh.getByRole("textbox", { name: "待译英文" });
+  await originalText.fill("An example.");
+  await passageToggle.click();
+  await passageToggle.click();
+  assert.equal(await originalText.inputValue(), "An example.");
+  assert.equal(translations, 0);
+  const confirmTranslate = button(fresh, "确认发送给模型翻译");
+  await confirmTranslate.click();
+  await visible(fresh.getByText(/翻译失败，原文已保留/));
+  assert.equal(await originalText.inputValue(), "An example.");
+  await confirmTranslate.click();
+  await visible(fresh.getByText("一个例子。", { exact: true }));
+  assert.equal(translations, 2);
+  await fresh.close();
   await button(letter(mobile), "读《Transformer 入门》").click();
   await visible(letter(mobile).getByText(/softmax/));
   await letter(mobile).getByText("用自己的话试一试").click();

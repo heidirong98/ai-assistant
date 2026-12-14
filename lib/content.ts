@@ -19,6 +19,7 @@ export const verses = [
   ["山光悦鸟性，潭影空人心。", "常建《题破山寺后禅院》"],
 ];
 export type Article = {
+  zh?: { title: string; summary: string };
   keywords?: string;
   // A concrete question or contrast to show before the reader opens a piece.
   angle?: string;

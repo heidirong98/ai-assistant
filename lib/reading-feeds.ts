@@ -1,6 +1,6 @@
 import { SaxesParser } from "saxes";
 import type { Article } from "./content";
-import { beijingDay } from "./reflections.mjs";
+import { beijingDay, validDay } from "./reflections.mjs";
 
 export const sources = [
   {
@@ -167,6 +167,7 @@ function plain(text: string) {
 
 export function parseFeed(xml: string, source: Source, now: number) {
   const items: Article[] = [];
+  const today = Date.parse(beijingDay(new Date(now)));
   const parser = new SaxesParser();
   const path: string[] = [];
   let received = 0;
@@ -212,6 +213,7 @@ export function parseFeed(xml: string, source: Source, now: number) {
     // This engineering feed dates articles by their permalink, not channel pubDate.
     const pathDate =
       source.format === "工程复盘" ? url.split("/").slice(3, 6).join("-") : "";
+    if (pathDate && !validDay(pathDate)) return;
     const published = Date.parse(pubDate || pathDate);
     if (
       !title ||
@@ -221,8 +223,8 @@ export function parseFeed(xml: string, source: Source, now: number) {
       published > now
     )
       return;
-    if (published < now - 90 * 86400000 || !content || items.length >= 10)
-      return;
+    const date = beijingDay(new Date(published));
+    if (today - Date.parse(date) >= 30 * 86400000 || !content) return;
     const review = screen(source, title, content);
     if (!review) return;
     const text = plain(description);
@@ -243,13 +245,15 @@ export function parseFeed(xml: string, source: Source, now: number) {
         kind: "摘要",
         format,
         selection: "专栏筛选",
-        date: beijingDay(new Date(published)),
+        date,
       },
     });
   });
   parser.write(xml).close();
   if (!received) throw Error("Unrecognized feed");
-  return items;
+  return items
+    .sort((a, b) => b.origin!.date.localeCompare(a.origin!.date))
+    .slice(0, 12);
 }
 
 export async function downloadFeed(source: Source, now: number) {

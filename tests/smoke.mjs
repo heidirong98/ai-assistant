@@ -238,6 +238,7 @@ try {
     ["state", "PUT"],
     ["readings", "GET"],
     ["readings", "POST"],
+    ["readings/translate", "POST"],
     ["model", "GET"],
     ["model", "POST"],
     ["growth", "GET"],
@@ -937,6 +938,28 @@ try {
     /私密目标|订单|随身书房|search_study/,
   );
   assert.equal((await api("state")).state.rev, beforeProbe);
+  const passage = {
+    modelVersion: model.version,
+    consent: true,
+    text: "Only this excerpt.",
+    history: "不外传的记录",
+  };
+  const countBeforeTranslate = calls.length;
+  await api("readings/translate", { ...passage, consent: false }, 400);
+  await api("readings/translate", { ...passage, modelVersion: "stale" }, 409);
+  await api("readings/translate", { ...passage, text: "x".repeat(4001) }, 400);
+  assert.equal(calls.length, countBeforeTranslate);
+  const translated = await api("readings/translate", passage);
+  assert.equal(translated.translation, "模拟模型回答");
+  assert.equal(calls.length, countBeforeTranslate + 1);
+  const translatedInput = JSON.parse(calls.at(-1).body);
+  assert.equal(translatedInput.messages.length, 2);
+  assert.equal(translatedInput.messages[1].content, passage.text);
+  assert.doesNotMatch(calls.at(-1).body, /不外传的记录|私密目标|酒店|随身书房/);
+  assert.equal((await api("state")).state.rev, beforeProbe);
+  console.log(
+    "PASS: confirmed translation only sends the selected passage and leaves the book unchanged",
+  );
   console.log(
     "PASS: streamed assistant tools, access controls, confirmed follow-up, private phone result and continuation",
   );

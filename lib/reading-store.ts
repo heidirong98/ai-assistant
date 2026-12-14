@@ -60,7 +60,8 @@ export function readingStore(
         const { site } = source;
         const old = info.get(site);
         if (
-          old?.updated === day ||
+          (old?.updated === day &&
+            time - Number(old.attempted) < 4 * 3600000) ||
           (old &&
             !retry &&
             beijingDay(new Date(Number(old.attempted))) === day &&
@@ -71,8 +72,8 @@ export function readingStore(
         // A successful check may legitimately find nothing worth adding.
         if (!items) {
           db.prepare(
-            "INSERT INTO reading_source VALUES(?,'',?) ON CONFLICT(site) DO UPDATE SET attempted=excluded.attempted",
-          ).run(site, time);
+            "INSERT INTO reading_source VALUES(?,'',?) ON CONFLICT(site) DO UPDATE SET attempted=excluded.attempted, updated=CASE WHEN reading_source.updated=? THEN '' ELSE reading_source.updated END",
+          ).run(site, time, day);
           return;
         }
         db.exec("BEGIN IMMEDIATE");

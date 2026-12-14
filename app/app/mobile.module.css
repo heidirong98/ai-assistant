@@ -1254,7 +1254,14 @@ details.card[open] summary:after {
   padding: 16px;
   box-shadow: none;
 }
+.readingLinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
 .readingCredit {
+  gap: 0 10px;
   margin: 0 16px;
   display: flex;
   align-items: center;
@@ -1264,6 +1271,9 @@ details.card[open] summary:after {
   border-top: 1px solid var(--border);
 }
 @media (max-width: 360px) {
+  .readingCredit {
+    padding-top: 9px;
+  }
   .phone .recommendation .feature {
     gap: 10px;
   }

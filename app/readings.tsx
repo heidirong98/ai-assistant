@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
+import { TranslatedPage } from "./reading-translation";
 import { articles } from "../lib/content";
 import { dailyPlan } from "../lib/daily";
 import { beijingDay } from "../lib/reflections.mjs";
@@ -11,7 +12,12 @@ import {
   type Feed,
   type Reading,
 } from "../lib/reading-catalog";
-import { pickReadings, type Picked } from "../lib/reading-picks";
+import {
+  pickReadings,
+  publishedWithin,
+  type ReadingRange,
+  type Picked,
+} from "../lib/reading-picks";
 import type { State } from "../lib/state";
 import type { Session } from "./use-tutor";
 import { privateFetch } from "./session";
@@ -35,6 +41,7 @@ export function useReadings(
   }>();
   const [held, hold] = useState<Picked[]>();
   const [skipped, skip] = useState<string[]>([]);
+  const [range, selectRange] = useState<ReadingRange>(7);
   const key = day + "-" + attempt;
   const feed = ready && result ? result.feed : empty;
   const loading = ready && result?.key !== key;
@@ -62,7 +69,8 @@ export function useReadings(
   useEffect(() => {
     skip([]);
     hold(undefined);
-  }, [day, ready, pace, plan, question, latest]);
+    if (!ready) selectRange(7);
+  }, [day, ready, pace, plan, question, latest, range]);
   useEffect(() => {
     if (!ready || !day) {
       setResult(undefined);
@@ -89,6 +97,7 @@ export function useReadings(
     () => (ready ? catalog(s, feed.items) : articles),
     [ready, s, feed.items],
   );
+  const scope: ReadingRange = ready ? range : "library";
   const ranked = useMemo(
     () =>
       pickReadings(
@@ -100,25 +109,49 @@ export function useReadings(
         skipped,
         pace,
         size,
+        scope,
       ),
-    [all, s, day, plan, question, feed.seen, skipped, pace, size],
+    [all, s, day, plan, question, feed.seen, skipped, pace, size, scope],
   );
   // Keep keyboard focus and the return location when opening or bookmarking.
   const picks =
-    ready && held?.every((p) => all.some((a) => a.title === p.article.title))
+    ready &&
+    held?.every(
+      (p) =>
+        publishedWithin(p.article, day, scope) &&
+        all.some((a) => a.title === p.article.title),
+    )
       ? held
       : ranked;
   function preserve(title: string) {
     if (picks.some((p) => p.article.title === title)) hold(picks);
   }
+  const count =
+    scope === "library"
+      ? undefined
+      : all.filter((a) => publishedWithin(a, day, scope)).length;
+  const restart =
+    count !== undefined &&
+    skipped.length > 0 &&
+    skipped.length + picks.length >= count;
   function next() {
     hold(undefined);
+    if (restart) {
+      skip([]);
+      return;
+    }
     const titles = picks.map((p) => p.article.title);
     skip((prev) => [...prev.filter((t) => !titles.includes(t)), ...titles]);
   }
   return {
     all,
     picks,
+    range: scope,
+    selectRange,
+    count,
+    restart,
+    canChange:
+      picks.length > 0 && (count === undefined || count > picks.length),
     next,
     preserve,
     day,
@@ -126,12 +159,34 @@ export function useReadings(
     loading,
     feed,
     noMatch:
-      !loading && !skipped.length && !held && picks.every((p) => p.unrelated),
+      picks.length > 0 &&
+      !loading &&
+      !skipped.length &&
+      !held &&
+      picks.every((p) => p.unrelated),
     error: result?.error,
     retry: () => retry((x) => x + 1),
   };
 }
 type Shelf = ReturnType<typeof useReadings>;
+
+export function ReadingTabs({ shelf }: { shelf: Shelf }) {
+  if (!shelf.ready) return null;
+  return (
+    <div role="group" aria-label="选读范围" className={css.ranges}>
+      {([7, 30, "library"] as const).map((r) => (
+        <button
+          key={r}
+          type="button"
+          aria-pressed={shelf.range === r}
+          onClick={() => shelf.selectRange(r)}
+        >
+          {r === "library" ? "经典与藏书" : "近 " + r + " 天"}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function FeedStatus({ shelf }: { shelf: Shelf }) {
   const { day, feed, loading, ready, error, retry } = shelf;
@@ -147,21 +202,25 @@ export function FeedStatus({ shelf }: { shelf: Shelf }) {
           {loading
             ? "正在筛选专栏文章…"
             : error
-              ? "更新失败，保留现有选读"
+              ? "更新失败"
               : !feed.sources.length
                 ? "本地选读"
                 : !updated
-                  ? "订阅暂不可用，保留现有选读"
+                  ? "专栏暂不可用"
                   : failed
                     ? `已检查 ${updated} / ${feed.sources.length} 个专栏`
-                    : `怎么选的 · 已检查 ${updated} 个专栏`}
+                    : shelf.count === undefined
+                      ? "怎么选的 · 经典与藏书"
+                      : `近 ${shelf.range} 天共 ${shelf.count} 篇 · 怎么选的`}
         </summary>
         <div className={css.explain}>
-          导读选自原论文、作者随笔和经典原文。
+          按北京时间计算，近 7 天和近 30
+          天都含今天，只看原文发布日期。经典与藏书单独选读。
           {!!feed.sources.length &&
-            "订阅文章按正文中的对照、数据来源和实验结果等线索自动筛选，每组最多一篇。检查过的专栏可能没有合适的新文章。"}
+            "专栏文章按正文里的对照、数据来源和实验结果等线索筛选。检查日期仅代表查过来源。"}
           按学习进度、提问、笔记和收藏在本机匹配，优先选未读和近 7
-          天没推荐过的文章。选读不会把这些记录发给订阅网站或模型。
+          天没推荐过的文章。选读不会把这些记录发给订阅网站或模型。点「中文译页」仅将原文公开网址交给
+          Google 翻译，在新标签中打开，部分网页可能无法翻译。
           {feed.sources.map((source) => (
             <div key={source.site}>
               {source.site} · {source.updated || "尚未取得内容"}
@@ -170,9 +229,22 @@ export function FeedStatus({ shelf }: { shelf: Shelf }) {
         </div>
       </details>
       {failed && !loading && <button onClick={retry}>重试更新</button>}
+      {!loading && !shelf.picks.length && shelf.range !== "library" && (
+        <span role="status" className={css.unrelated}>
+          {failed
+            ? "暂时没有可显示的近期文章。可以重试，或先读经典与藏书。"
+            : !feed.sources.length
+              ? "未开启专栏更新，可以先读经典与藏书。"
+              : shelf.range === 7
+                ? "近 7 天没有符合标准的文章，可以切到近 30 天看看。"
+                : "近 30 天没有符合标准的文章，可以先读经典与藏书。"}
+        </span>
+      )}
       {shelf.noMatch && (
         <span className={css.unrelated}>
-          暂时没有匹配当前问题的新文章，这组供你拓展阅读。
+          {shelf.range === "library"
+            ? "暂时没有匹配当前问题的文章，这组供你拓展阅读。"
+            : "近期没有匹配当前问题的新文，这组供拓展阅读。"}
         </span>
       )}
     </div>
@@ -283,7 +355,9 @@ export function Original({
       onClick={onOpen}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={"打开原文《" + article.title + "》（新标签页）"}
+      aria-label={
+        "打开原文《" + (article.zh?.title ?? article.title) + "》（新标签页）"
+      }
     >
       原文 <ArrowUpRight size={15} />
     </a>
@@ -298,14 +372,19 @@ export function ReaderSource({ article }: { article: Reading }) {
       {o && (
         <>
           <span>
-            {o.kind === "导读"
-              ? "知行导读"
-              : article.body.length
-                ? o.selection
-                  ? "专栏自动筛选 · 原站摘要"
-                  : "原站摘要"
-                : "原站标题"}
+            {article.zh
+              ? o.kind === "导读"
+                ? "中文摘译与导读"
+                : "专栏筛选 · 中文摘译"
+              : o.kind === "导读"
+                ? "知行导读"
+                : article.body.length
+                  ? o.selection
+                    ? "专栏自动筛选 · 原站摘要"
+                    : "原站摘要"
+                  : "原站标题"}
           </span>
+          <TranslatedPage article={article} />
           <Original article={article} />
         </>
       )}

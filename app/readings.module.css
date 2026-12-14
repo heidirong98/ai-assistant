@@ -103,3 +103,76 @@
 .compare:focus-visible {
   outline: 2px solid var(--pine);
 }
+
+.ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 8px 0 2px;
+}
+.ranges button {
+  padding: 0 clamp(8px, 2.4vw, 16px);
+  min-height: 44px;
+  font-size: 14px;
+  color: #58695e;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.ranges button:hover {
+  background: var(--soft);
+}
+.ranges button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--pine);
+  font-weight: 600;
+}
+.ranges button:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 1px;
+}
+
+.english {
+  color: var(--pine);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.english summary {
+  line-height: 44px;
+  cursor: pointer;
+}
+.english summary:focus-visible,
+.passage button:focus-visible,
+.passage textarea:focus-visible {
+  outline: 2px solid var(--pine);
+}
+.passage {
+  line-height: 1.75;
+  color: #58695e;
+}
+.passage textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fffdf8;
+  color: #20352d;
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.passage button {
+  display: block;
+  min-height: 44px;
+  color: var(--pine);
+  background: var(--soft);
+  padding: 0 12px;
+  border-radius: 10px;
+  margin: 6px 0;
+}
+.translation {
+  white-space: pre-wrap;
+  color: #20352d;
+  font-size: 16px;
+  margin: 12px 0;
+}

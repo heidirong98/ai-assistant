@@ -66,6 +66,7 @@ flowchart TD
 | [POST /api/model](../app/api/model/route.ts)  | 必须提供同源 Origin、version 和 action。支持 test、save、disable、clear。测试与保存接收 baseUrl、model 和可选的 key。save 还需提供测试返回的 verification      | 400 表示配置或验证凭据无效，403 表示禁止修改，409 表示版本落后，500 表示读写失败，502 和 504 分别表示模型服务失败和超时 |
 | [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material、lens 和 modelVersion。快速问答（`auto` 或 `triad`）可凭 growthRev 参考授权资料。`study` 只接收明确选择的上下文，拒绝 growthRev，按 action 返回讲解、路径、自测或作答反馈 | 400 表示参数无效，409 表示模型或目标设置已变更，502 表示模型调用失败，504 表示超时 |
 | [GET、POST /api/readings](../app/api/readings/route.ts) | 登录后 GET 检查固定公开订阅，返回最近的材料、各站更新日期和七天内展示过的标题。POST 增量记录已展示的书房标题，独立于工作区版本 | 未登录返回 401，私有响应禁止缓存，未知标题返回 400 |
+| [POST /api/readings/translate](../app/api/readings/translate/route.ts) | 仅翻译确认的文字，最多 4000 字符。无工具，不附上下文，不写入书房 | 检查登录、同源、同意标记和模型版本，完成时复核会话与版本，禁止缓存 |
 | [GET /api/assistant](../app/api/assistant/route.ts) | 登录后读取最近 5 条助手推演和无密钥的模型状态 | 未登录返回 401，禁止缓存 |
 | [POST /api/assistant](../app/api/assistant/route.ts) | `ask` 发起多步推演，`adopt` 需推演 ID 与明确确认，`probe` 仅测试当前模型读回工具结果 | 开始前返回 HTTP 错误，开始后用 NDJSON 返回 step、done 或 error。授权或输入变化时停止 |
 | [GET /api/growth](../app/api/growth/route.ts) | 登录后读取私密目标、授权状态、今日行动和最近 7 次记录。授权中另附本目标最近各 4 份周月回顾。`before=YYYY-MM-DD` 翻页，`today=1` 仅取当日，`today=1&recaps=1` 另取最近一周和一月的回顾。读取不调用模型 | 未登录返回 401，禁止缓存 |
@@ -131,7 +132,7 @@ flowchart TD
 
 ## 持久化与迁移
 
-[选读缓存](../lib/reading-store.ts)使用同一个 SQLite 库。按北京时间每天检查各个[公开订阅](../lib/reading-feeds.ts)，同进程合并并发请求。成功站点当日复用，失败后 15 分钟内只接受手动重试。限制响应大小、请求时间及原文链接路径，在内存中按专栏类型检查正文证据，仅留下标题、日期、原文地址、短摘和阅读提示。响应有效但无合格候选时也记录为检查成功。按链接和标题去重，旧版未筛选的摘要不参与推荐。距最后抓取超过七天的文章在刷新时清理，保留已读、已收藏和笔记引用的材料。展示记录独立保留七天。选读缓存及展示记录不在工作区 JSON 导出中。
+[选读缓存](../lib/reading-store.ts)使用同一个 SQLite 库。按北京时间每天检查各个[公开订阅](../lib/reading-feeds.ts)，同进程合并并发请求。成功站点同一日内复用 4 小时，失败后 15 分钟内只接受手动重试。限制响应大小、请求时间及原文链接路径，在内存中按专栏类型检查正文证据，仅留下标题、日期、原文地址、短摘和阅读提示。响应有效但无合格候选时也记录为检查成功。按链接和标题去重，旧版未筛选的摘要不参与推荐。解析时只收近 30 个自然日的专栏文章，选读时再次按原文发布日期和用户所选时段过滤，经典导读另列。中文摘译按公开网址附加，原始标题仍用于已读、收藏和笔记。距最后抓取超过七天的文章在刷新时清理，保留已读、已收藏和笔记引用的材料。展示记录独立保留七天。选读缓存及展示记录不在工作区 JSON 导出中。
 
 SQLite 路径默认为 `data/zhixing.db`，可用 `ZHIXING_DB` 覆盖。工作区表的固定行 id 为 1，rev 用于检测并发写入，body 保存 JSON。两个页面同时读取版本 5 时，先提交的页面会将版本更新为 6，旧页面无法覆盖这次修改。
 

@@ -137,6 +137,9 @@
   .reading :global(.art) {
     display: none;
   }
+  .reading .readingTools {
+    padding-left: 8px;
+  }
   .reading :global(.story) {
     align-items: flex-start;
   }
