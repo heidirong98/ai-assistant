@@ -28,6 +28,7 @@ import {
   verses,
   type Article,
 } from "../../../lib/content";
+import { noteArticle, excerpt } from "../../../lib/discussion";
 import { dailyPlan } from "../../../lib/daily";
 import { dailyFocus } from "../../../lib/coach";
 import { kinds, type Capture } from "../../../lib/pocket";
@@ -229,8 +230,10 @@ function CapturePage({
   book,
   finish,
   learn,
+  chat,
 }: {
   learn: (note: Capture) => void;
+  chat: (note: Capture) => void;
   draft: typeof blank;
   set: (draft: typeof blank) => void;
   book: Book;
@@ -347,8 +350,11 @@ function CapturePage({
             </button>
           </div>
           {unfold && <p>{receipt.body}</p>}
+          <button className={css.link} onClick={() => chat(receipt)}>
+            讨论这条思考
+          </button>
           <button className={css.link} onClick={() => learn(receipt)}>
-            就这条问小橘
+            按主题学习
           </button>
         </div>
       )}
@@ -547,6 +553,13 @@ export function Pocket() {
       saved.set({ body: text.slice(0, 2000), initial: text.slice(0, 2000) });
     discuss({ id, attached, back: story ? "阅读" : "今日" });
   }
+  function chat(n: Note) {
+    discuss({
+      id: "thought:" + n.id + ":" + n.time,
+      thoughtId: n.id,
+      back: story ? "阅读" : tab === 2 ? "快记" : "思考",
+    });
+  }
   function askLetter(l: Letter) {
     ask(letterQuestion(l, box.answer));
   }
@@ -566,6 +579,9 @@ export function Pocket() {
   );
   const prompt = discussion && jot(discussion.id);
   const selected = discussion?.attached;
+  const currentNote = discussion?.thoughtId
+    ? s.notes.find((n) => n.id === discussion.thoughtId)
+    : undefined;
   const storyNotes = story
     ? s.notes.filter((n) => n.source === story.title)
     : [];
@@ -574,6 +590,15 @@ export function Pocket() {
       {ready && discussion && prompt ? (
         <div className={css.content}>
           <PocketAssistant
+            key={discussion.id}
+            thoughtId={discussion.thoughtId}
+            sourceArticle={
+              currentNote &&
+              (story?.title === currentNote.source
+                ? story
+                : noteArticle(currentNote, readings.all))
+            }
+            loading={readings.loading}
             book={book}
             daily={daily}
             back={back}
@@ -585,8 +610,8 @@ export function Pocket() {
             reading={
               selected && !prompt.draft.detached
                 ? {
-                    title: selected.title,
-                    body: selected.body,
+                    title: selected.zh?.title ?? selected.title,
+                    body: selected.zh ? [excerpt(selected)] : selected.body,
                     remove: (sent) =>
                       prompt.set(
                         sent
@@ -637,6 +662,7 @@ export function Pocket() {
               <div className={css.storyTools}>
                 <Jot
                   key={story.title}
+                  discuss={chat}
                   {...jot("read:" + story.title)}
                   source={story.title}
                   notes={s.notes}
@@ -647,7 +673,11 @@ export function Pocket() {
                 <button
                   className={css.link}
                   onClick={() =>
-                    ask(story.ask || "这篇内容里，哪个观点最值得验证？", story)
+                    ask(
+                      jot("read:" + story.title).draft.body.trim() ||
+                        "这篇文章想说明什么？请结合文章里的例子解释。",
+                      story,
+                    )
                   }
                 >
                   <Sparkles size={16} />
@@ -662,7 +692,12 @@ export function Pocket() {
             {storyNotes.length > 0 && (
               <div className={`${css.notesCard} ${css.readerNotes}`}>
                 {storyNotes.map((n) => (
-                  <Entry note={n} key={n.id} />
+                  <Entry
+                    note={n}
+                    key={n.id}
+                    chat={() => chat(n)}
+                    source={story.zh?.title}
+                  />
                 ))}
               </div>
             )}
@@ -1017,6 +1052,7 @@ export function Pocket() {
             {ready && tab === 2 && (
               <CapturePage
                 learn={learn}
+                chat={chat}
                 book={book}
                 draft={draft}
                 set={set}
@@ -1066,6 +1102,8 @@ export function Pocket() {
                         <Entry
                           key={n.id}
                           note={n}
+                          chat={() => chat(n)}
+                          source={noteArticle(n, readings.all)?.zh?.title}
                           learn={n.public ? undefined : () => learn(n)}
                           onThink={
                             focus.openIds.has(n.id)
@@ -1149,10 +1187,14 @@ export function Pocket() {
 
 function Entry({
   note: n,
+  chat,
+  source,
   onThink,
   learn,
 }: {
   note: Note;
+  chat?: () => void;
+  source?: string;
   onThink?: () => void;
   learn?: () => void;
 }) {
@@ -1168,10 +1210,18 @@ function Entry({
       {n.hypothesis && <p>假设 · {n.hypothesis}</p>}
       {n.outcome && <p>复盘 · {n.outcome}</p>}
       {n.takeaway && <p>定见 · {n.takeaway}</p>}
-      {n.source && <small>来自 · {n.source}</small>}
+      {n.source && <small>来自 · {source ?? n.source}</small>}
+      {chat && (
+        <div>
+          <button className={css.link} onClick={chat}>
+            <Sparkles size={15} />
+            讨论这条思考
+          </button>
+        </div>
+      )}
       {learn && (
         <button className={css.link} onClick={learn}>
-          {n.study ? "继续学习" : "就这条问小橘"}
+          {n.study ? "继续学习" : "按主题学习"}
         </button>
       )}
       {onThink && (

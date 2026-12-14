@@ -52,6 +52,7 @@ import {
   Layers,
   Hourglass,
 } from "lucide-react";
+import { discussionTurn, noteArticle, excerpt } from "../lib/discussion";
 import { Discussion, Recall } from "./discussion";
 import { Assistant } from "./assistant";
 import { DueFollowups } from "./assistant-followups";
@@ -264,7 +265,6 @@ function Study({ username }: { username: string }) {
     key: string;
     label: "今日" | "阅读" | "思考" | "助手";
     thought?: string;
-    extra?: string;
     page: number;
     scroll: number;
     sheet: number;
@@ -456,8 +456,17 @@ function Study({ username }: { username: string }) {
     }
   }
 
-  function discuss(n: Note, material?: ReadingItem, extra?: string) {
-    const key = "thought:" + n.id;
+  function discuss(n: Note, material?: ReadingItem, question?: string) {
+    const key = "thought:" + n.id + ":" + n.time;
+    if (question && !jot(key).draft.body)
+      jot(key).set({ body: question.slice(0, 2000) });
+    const scroll = window.scrollY;
+    const sheet =
+      (modal === "note" ? origin.current?.scroll : undefined) ??
+      document.querySelector("dialog")?.scrollTop ??
+      0;
+    origin.current = null;
+    go(5);
     returnFrom({
       key,
       label: material
@@ -470,14 +479,9 @@ function Study({ username }: { username: string }) {
       page,
       thought: n.id,
       material,
-      extra,
-      scroll: window.scrollY,
-      sheet:
-        origin.current?.scroll ??
-        document.querySelector("dialog")?.scrollTop ??
-        0,
+      scroll,
+      sheet,
     });
-    go(5);
   }
   const thought = s.notes.find((n) => n.id === returnTo?.thought);
   function askWith(
@@ -626,6 +630,14 @@ function Study({ username }: { username: string }) {
 
   async function storeNote(forcePrivate?: boolean, chat = false) {
     if (!draft?.body.trim()) return;
+    if (
+      chat &&
+      draft.id &&
+      JSON.stringify(draft) === JSON.stringify(baseline.current)
+    ) {
+      discuss(draft, origin.current?.modal === "read" ? article : undefined);
+      return;
+    }
     const prev = s.notes.find((x) => x.id === draft.id);
     const createdAt =
       draft.createdAt ?? prev?.createdAt ?? prev?.time ?? Date.now();
@@ -1037,31 +1049,56 @@ function Study({ username }: { username: string }) {
     if (n.outcome?.trim() || reviews.has(n.id)) return "已复盘";
     if (n.checkOn) return n.checkOn + " 回看";
     if (n.hypothesis?.trim()) return "待验证假设";
-    if (n.kind === "问题") return "可以问小橘";
     return "";
   }
 
-  function note(n: Note) {
+  function note(n: Note, direct = false) {
     const stage = noteStage(n);
+    const chat = direct && !n.public && !n.study;
+    const fromReader =
+      modal === "read" && article.title === n.source ? article : undefined;
+    const startChat = () => discuss(n, fromReader);
+    const editNote = () => record("", n);
+    const label = discussionTurn(n, s.chat) ? "继续讨论" : "讨论这条思考";
     return (
-      <button key={n.id} className="entry" onClick={() => record("", n)}>
-        <small className="entry-meta">
-          <span>
-            {n.signal || n.kind}
-            {n.domain ? " · " + n.domain : ""}　{clock(n.time)}
-          </span>
-          {stage && (
-            <span className={"stage-tag " + (n.public ? "pub" : "")}>
-              {n.public ? <Eye size={12} /> : <LockKeyhole size={12} />}
-              {stage}
+      <div key={n.id} className={desk.noteRow}>
+        <button className="entry" onClick={chat ? startChat : editNote}>
+          <small className="entry-meta">
+            <span>
+              {n.signal || n.kind}
+              {n.domain ? " · " + n.domain : ""}　{clock(n.time)}
             </span>
+            {stage && (
+              <span className={"stage-tag " + (n.public ? "pub" : "")}>
+                {n.public ? <Eye size={12} /> : <LockKeyhole size={12} />}
+                {stage}
+              </span>
+            )}
+          </small>
+          {n.title && <strong className="entry-title">{n.title}</strong>}
+          {n.takeaway && <p className="entry-takeaway">定见：{n.takeaway}</p>}
+          <p>{n.body}</p>
+          {n.source && (
+            <small>
+              来自 · {noteArticle(n, allArticles)?.zh?.title ?? n.source}
+            </small>
           )}
-        </small>
-        {n.title && <strong className="entry-title">{n.title}</strong>}
-        {n.takeaway && <p className="entry-takeaway">定见：{n.takeaway}</p>}
-        <p>{n.body}</p>
-        {n.source && <small>来自 · {n.source}</small>}
-      </button>
+        </button>
+        {direct && (
+          <div className={desk.noteActions}>
+            <button className="link" onClick={startChat}>
+              <Sparkles size={15} />
+              {label}
+            </button>
+            {chat && (
+              <button className="link" onClick={editNote}>
+                <PenLine size={15} />
+                编辑笔记
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -1118,7 +1155,9 @@ function Study({ username }: { username: string }) {
             .filter((a) => match(JSON.stringify(a)))
             .map((a) => item(a)),
           ...ids.filter((i) => match(courses[i].join(" "))).map(course),
-          ...s.notes.filter((n) => matchesNote(n, query)).map(note),
+          ...s.notes
+            .filter((n) => matchesNote(n, query))
+            .map((n) => note(n, true)),
         ];
 
   const draftSettled = draft
@@ -1428,7 +1467,7 @@ function Study({ username }: { username: string }) {
                         发现问题 → 提出验证思路 → 诚实复盘 → 凝练成定见
                       </p>
                       {openQuestions.length ? (
-                        openQuestions.slice(0, 4).map(note)
+                        openQuestions.slice(0, 4).map((n) => note(n))
                       ) : (
                         <button className="plain" onClick={() => record()}>
                           记一个想验证的问题
@@ -1468,7 +1507,7 @@ function Study({ username }: { username: string }) {
                     <section className="box">
                       {heading("最近思考与定见", 3)}
                       {s.notes.length ? (
-                        s.notes.slice(0, 2).map(note)
+                        s.notes.slice(0, 2).map((n) => note(n, true))
                       ) : (
                         <button className="entry" onClick={() => record()}>
                           <PenLine size={16} />{" "}
@@ -1611,21 +1650,7 @@ function Study({ username }: { username: string }) {
                 category={kindFilter}
                 choose={setKindFilter}
               />
-              {notes.map((n) => (
-                <div key={n.id}>
-                  {note(n)}
-                  <button
-                    className="link"
-                    style={{ minHeight: 44 }}
-                    onClick={() => discuss(n)}
-                  >
-                    <Sparkles size={15} />{" "}
-                    {s.chat.some((m) => m.agent?.thoughtId === n.id)
-                      ? "继续讨论"
-                      : "和小橘聊聊"}
-                  </button>
-                </div>
-              ))}
+              {notes.map((n) => note(n, true))}
               {!notes.length && (
                 <div className="empty">
                   <Feather />
@@ -1765,14 +1790,19 @@ function Study({ username }: { username: string }) {
                   返回{returnTo.label}
                 </button>
               )}
-              {thought ? (
+              {returnTo?.thought && !thought ? (
+                <p role="status">这条思考已变更，请返回查看。</p>
+              ) : thought ? (
                 <Discussion
-                  key={thought.id}
+                  key={thought.id + ":" + thought.time}
                   note={thought}
                   notes={s.notes}
                   messages={s.chat}
                   model={modelConfig}
-                  extra={returnTo?.extra}
+                  article={
+                    returnTo?.material ?? noteArticle(thought, allArticles)
+                  }
+                  loading={readings.loading}
                   draft={q}
                   edit={ask}
                   refresh={refresh}
@@ -1785,7 +1815,7 @@ function Study({ username }: { username: string }) {
                       <Recall
                         text={q}
                         notes={s.notes}
-                        open={(n) => discuss(n, undefined, "新问题：" + q)}
+                        open={(n) => discuss(n, undefined, q)}
                       />
                     )
                   }
@@ -1813,8 +1843,8 @@ function Study({ username }: { username: string }) {
                   reading={
                     context
                       ? {
-                          title: context.title,
-                          body: context.body,
+                          title: context.zh?.title ?? context.title,
+                          body: context.zh ? [excerpt(context)] : context.body,
                           remove: detach,
                         }
                       : undefined
@@ -2065,15 +2095,9 @@ function Study({ username }: { username: string }) {
               <CompareReading article={article} />
               <blockquote>{article.ask}</blockquote>
               <Recall
-                text={[article.title, ...article.body].join("\n")}
-                notes={s.notes.filter((n) => n.source !== article.title)}
-                open={(n) =>
-                  discuss(
-                    n,
-                    article,
-                    "新文章：" + article.title + "\n" + article.body.join("\n"),
-                  )
-                }
+                text={[article.title, excerpt(article)].join("\n")}
+                notes={s.notes.filter((n) => n.source === article.title)}
+                open={(n) => discuss(n, article)}
               />
               <Jot
                 discuss={(n) => discuss(n, article)}
@@ -2098,7 +2122,8 @@ function Study({ username }: { username: string }) {
                   className="plain"
                   onClick={() =>
                     askWith(
-                      article.ask || "这篇文章的核心假设怎么验证？",
+                      jot("read:" + article.title).draft.body.trim() ||
+                        "这篇文章想说明什么？请结合文章里的例子解释。",
                       "阅读",
                       article,
                     )
@@ -2108,7 +2133,9 @@ function Study({ username }: { username: string }) {
                   就这篇问
                 </button>
               </div>
-              {s.notes.filter((n) => n.source === article.title).map(note)}
+              {s.notes
+                .filter((n) => n.source === article.title)
+                .map((n) => note(n, true))}
             </article>
           )}
 
@@ -2121,11 +2148,35 @@ function Study({ username }: { username: string }) {
               {draft.id &&
                 !draft.public &&
                 JSON.stringify(draft) === JSON.stringify(baseline.current) && (
-                  <button className="link" onClick={() => studyFromNote(draft)}>
-                    {draft.study ? "继续学习" : "就这条问小橘"}
-                  </button>
+                  <div className={desk.noteActions}>
+                    <button
+                      className="link"
+                      onClick={() =>
+                        discuss(
+                          draft,
+                          origin.current?.modal === "read"
+                            ? article
+                            : undefined,
+                        )
+                      }
+                    >
+                      <Sparkles size={15} />
+                      讨论这条思考
+                    </button>
+                    <button
+                      className="link"
+                      onClick={() => studyFromNote(draft)}
+                    >
+                      {draft.study ? "继续学习" : "按主题学习"}
+                    </button>
+                  </div>
                 )}
-              {draft.source && <small>关联出处 · {draft.source}</small>}
+              {draft.source && (
+                <small>
+                  关联出处 ·{" "}
+                  {noteArticle(draft, allArticles)?.zh?.title ?? draft.source}
+                </small>
+              )}
               {draft.id && reviews.has(draft.id) && (
                 <p className="daily-guide">
                   关联复盘 · {reviews.get(draft.id)?.body}
@@ -2420,7 +2471,7 @@ function Study({ username }: { username: string }) {
               </div>
               {s.notes
                 .filter((n) => n.source === c[0] + " · " + c[1 + 2 * li])
-                .map(note)}
+                .map((n) => note(n))}
             </article>
           )}
           {toast && <p role="status">{toast}</p>}

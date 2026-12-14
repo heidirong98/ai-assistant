@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { Article } from "../../../lib/content";
 
-type Discussion = { id: string; attached?: Article; back: "阅读" | "今日" };
+type Discussion = {
+  id: string;
+  attached?: Article;
+  thoughtId?: string;
+  back: "阅读" | "今日" | "思考" | "快记";
+};
 type Panel = { story?: Article; discussion?: Discussion };
 
 // iOS edge-swipe, browser Back and the in-page back button walk the same

@@ -15,10 +15,17 @@ const headers = { "Cache-Control": "private, no-store" };
 export function GET(r: Request) {
   const denied = privateApi(r);
   if (denied) return denied;
-  const recent = store()
-    .read()
-    .chat.filter((m) => m.agent)
-    .slice(0, 5);
+  const thoughtId = new URL(r.url).searchParams.get("thoughtId");
+  const { chat, notes } = store().read();
+  if (
+    thoughtId !== null &&
+    (!thoughtId || !notes.some((n) => n.id === thoughtId))
+  )
+    return new Response(null, { status: 404, headers });
+  const recent =
+    thoughtId === null
+      ? chat.filter((m) => m.agent && !m.agent.thoughtId).slice(0, 5)
+      : chat.filter((m) => m.agent?.thoughtId === thoughtId);
   return Response.json(
     { recent, modelConfig: modelStore().info() },
     { headers },

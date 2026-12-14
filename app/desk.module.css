@@ -149,3 +149,25 @@
   min-height: 44px;
   margin-block: -8px;
 }
+.noteRow + .noteRow {
+  border-top: 1px solid var(--line);
+}
+.noteRow:has(.noteActions) :global(.entry) {
+  padding-bottom: 2px;
+}
+.noteActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  padding-bottom: 6px;
+}
+.noteActions button {
+  min-height: 44px;
+  font-size: 14px;
+  gap: 6px;
+}
+.noteActions button + button {
+  color: #58695e;
+}

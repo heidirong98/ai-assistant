@@ -484,17 +484,33 @@ test("独立网页查询限官方服务和明确确认的搜索词，只能分�
 });
 
 test("思考讨论只带上指定材料，不能串接其他思考的问答", async (t) => {
-  const { input, run, respond, calls, db, models } = setup(t);
+  const { input, run, respond, calls, db, models, time } = setup(t);
   const data = {
     ...input,
     book: false,
     thoughtId: "first",
+    thoughtTime: time,
     material: "订房量上升",
   };
+  assert.throws(() => prepareAgent(db, models, { ...data, book: true }));
+  assert.throws(() =>
+    prepareAgent(db, models, { ...data, thoughtTime: undefined }),
+  );
+  assert.throws(() =>
+    prepareAgent(db, models, { ...data, thoughtTime: time - 1 }),
+  );
   const first = await run(data, respond({ content: "对照组呢？" }));
+  assert.equal(calls[0].tools, undefined);
+  assert.doesNotMatch(calls[0].messages[0].content, /draft_followup/);
+  assert.equal(JSON.parse(calls[0].messages[1].content).question, input.q);
+  assert.equal(first.agent?.thoughtTime, time);
   const next = { ...data, parent: first.agent!.id, q: "看同期的变化" };
   assert.throws(() =>
-    prepareAgent(db, models, { ...next, thoughtId: "second" }),
+    prepareAgent(db, models, {
+      ...next,
+      thoughtId: "second",
+      thoughtTime: time + 1,
+    }),
   );
   assert.throws(() =>
     prepareAgent(db, models, { ...data, thoughtId: "missing" }),
@@ -506,4 +522,10 @@ test("思考讨论只带上指定材料，不能串接其他思考的问答", as
     "对照组呢？",
   );
   assert.doesNotMatch(JSON.stringify(calls), /无关的家事|八单/);
+  const s = db.read();
+  s.notes[0].time++;
+  db.write(s);
+  assert.throws(() =>
+    prepareAgent(db, models, { ...next, thoughtTime: time + 1 }),
+  );
 });

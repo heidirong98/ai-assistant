@@ -8,6 +8,7 @@ export type AgentRun = {
   time: number;
   parent?: string;
   thoughtId?: string;
+  thoughtTime?: number;
   calls: number;
   steps: AgentStep[];
   proposal?: FollowupDraft;
@@ -48,6 +49,8 @@ export function validRun(a: AgentRun) {
     !!a &&
     id(a.id) &&
     (a.thoughtId === undefined || text(a.thoughtId, 12000)) &&
+    (a.thoughtTime === undefined ||
+      (!!a.thoughtId && Number.isSafeInteger(a.thoughtTime))) &&
     (a.parent === undefined || id(a.parent)) &&
     Number.isSafeInteger(a.time) &&
     Number.isFinite(new Date(a.time).getTime()) &&

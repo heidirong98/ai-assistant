@@ -111,11 +111,19 @@ function lessonReply({ action, q, material }) {
   return { answer: "没有对应的测试数据。" };
 }
 
+const discussions = [];
 const provider = createServer(async (req, res) => {
   let json = "";
   for await (const chunk of req) json += chunk;
   const { messages } = JSON.parse(json);
   let content = "模型连接正常";
+  if (messages[0].content.includes("正在和用户讨论一条笔记")) {
+    const data = JSON.parse(messages[1].content);
+    discussions.push(data);
+    content = data.lastExchange
+      ? "追问回复，先核对解题条件。"
+      : "测试回答，先选择合适的方法。";
+  }
   if (messages[0].content.includes("私人老师")) {
     const input = JSON.parse(messages[1].content);
     teaching.push(input);
@@ -935,6 +943,150 @@ try {
     action: "save",
     verification: test.verification,
   });
+  // A saved reading note should open a discussion with its own source and
+  // question. A legacy planning reply must remain accessible but inactive.
+  {
+    const previous = await state();
+    const noteA = {
+      id: "discuss-a",
+      source: example.title,
+      kind: "随想",
+      body: "这道题要先选算法吗？",
+      time: Date.now(),
+    };
+    const noteB = {
+      ...noteA,
+      id: "discuss-b",
+      source: "另一篇读物",
+      body: "为什么改变先验？",
+    };
+    const legacy = {
+      question: "旧版笼统问题",
+      answer: "这轮旧的验证计划不应再带入",
+      by: "旧记录",
+      agent: {
+        id: "00000000-0000-4000-b000-111111111111",
+        time: Date.now(),
+        thoughtId: noteA.id,
+        calls: 1,
+        steps: [],
+      },
+    };
+    const seedDiscussion = async (notes, chat) => {
+      const result = await ctx.request.put("/api/state", {
+        headers,
+        data: { ...(await state()), notes, chat },
+      });
+      assert.equal(result.status(), 204);
+    };
+    await seedDiscussion([noteA, noteB], [legacy]);
+    const desk = await ctx.newPage();
+    await desk.setViewportSize({ width: 1280, height: 810 });
+    await desk.route("**/api/readings", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 204 })
+        : route.fulfill({ json: { items: [example], seen: [], sources: [] } }),
+    );
+    await desk.goto("/");
+    await button(desk, "最近思考").click();
+    const entry = (n) =>
+      desk.locator(".entry:visible").filter({ hasText: n.body }).first();
+    await entry(noteA).focus();
+    await desk.keyboard.press("Enter");
+    const thread = desk.getByRole("region", { name: "思考讨论" });
+    await visible(button(thread, "发送我的问题"));
+    assert.equal(discussions.length, 0);
+    assert.doesNotMatch(await thread.innerText(), /旧的验证计划/);
+    await visible(thread.getByText("讨论记录 · 1 轮"));
+    const include = thread.getByRole("checkbox", { name: /带上中文摘译/ });
+    await include.uncheck();
+    await thread.locator("summary").filter({ hasText: "核对发给" }).click();
+    assert.doesNotMatch(await thread.innerText(), /Reasoning system|AlgoPilot/);
+    await include.check();
+    await thread.locator("summary").filter({ hasText: "核对发给" }).click();
+    await shot(desk, "discussion");
+    await button(thread, "发送我的问题").click();
+    await visible(button(thread, "发送追问"));
+    assert.equal(discussions[0].question, noteA.body);
+    assert.match(discussions[0].reading.excerpt, /AlgoPilot/);
+    assert.equal(discussions[0].lastExchange, undefined);
+    const more = thread.getByRole("textbox", { name: "继续讨论" });
+    await more.fill("能举个例子吗？");
+    await desk.route(
+      "**/api/assistant",
+      (r) => r.fulfill({ status: 503, json: { error: "连接失败，请重试。" } }),
+      { times: 1 },
+    );
+    await button(thread, "发送追问").click();
+    await visible(thread.getByText("连接失败，请重试。"));
+    assert.equal(await more.inputValue(), "能举个例子吗？");
+    await button(thread, "发送追问").click();
+    await visible(thread.getByText(/追问回复/).first());
+    assert.match(await thread.innerText(), /测试回答，先选择合适的方法/);
+    await shot(desk, "discussion-followup", true);
+    assert.equal(discussions[1].lastExchange.question, noteA.body);
+    await button(desk, "返回今日").click();
+    await entry(noteB).click();
+    await button(thread, "发送我的问题").click();
+    await visible(button(thread, "发送追问"));
+    assert.equal(discussions[2].question, noteB.body);
+    assert.equal(discussions[2].lastExchange, undefined);
+    assert.doesNotMatch(JSON.stringify(discussions[2]), /AlgoPilot/);
+    await button(desk, "返回今日").click();
+    await entry(noteA).click();
+    await visible(thread.getByText(/追问回复/).first());
+    await button(thread, "从原问题重新聊").click();
+    await visible(button(thread, "发送我的问题"));
+    await button(desk, "返回今日").click();
+    await button(desk, "编辑笔记").first().click();
+    await visible(desk.getByText("推演与修订", { exact: true }));
+    await desk.close();
+    const phone = await ctx.newPage();
+    await phone.setViewportSize({ width: 320, height: 760 });
+    await phone.goto("/app/capture");
+    const sample = "怎么区分样本和总体？";
+    await phone.getByRole("textbox", { name: "快记内容" }).fill(sample);
+    await button(phone, "保存快记").click();
+    await button(phone, "讨论这条思考").click();
+    await button(phone, "发送我的问题").click();
+    await visible(button(phone, "发送追问"));
+    assert.equal(discussions[3].question, sample);
+    assert.equal(discussions[3].lastExchange, undefined);
+    await shot(phone, "discussion-phone");
+    const history = phone.getByText("讨论记录 · 1 轮");
+    await history.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await history.click();
+    await visible(phone.getByText(sample, { exact: true }).last());
+    await shot(phone, "discussion-record");
+    await button(phone, "返回快记").click();
+    await visible(button(phone, "保存快记"));
+    await button(phone, "探索").click();
+    await phone.getByRole("searchbox").fill("酒店");
+    await phone
+      .locator("section button")
+      .filter({ hasText: "酒店" })
+      .first()
+      .click();
+    const secondQuestion = "为什么考虑未售房间的成本？";
+    await phone
+      .getByRole("textbox", { name: "随文思考内容" })
+      .fill(secondQuestion);
+    await button(phone, "保存并讨论").click();
+    await visible(button(phone, "发送我的问题"));
+    assert.equal(discussions.length, 4);
+    await button(phone, "发送我的问题").click();
+    await visible(button(phone, "发送追问"));
+    assert.equal(discussions[4].question, secondQuestion);
+    assert.match(discussions[4].reading.title, /酒店/);
+    await button(phone, "返回阅读").click();
+    await visible(button(phone, "就这篇问"));
+    await phone.close();
+    const scoped = await api("assistant?thoughtId=" + noteA.id);
+    assert.equal(scoped.recent.length, 3);
+    assert.ok(scoped.recent.every((m) => m.agent.thoughtId === noteA.id));
+    assert.equal((await api("assistant")).recent.length, 0);
+    await seedDiscussion(previous.notes, previous.chat);
+  }
   const classroom = await ctx.newPage();
   await classroom.setViewportSize({ width: 1440, height: 920 });
   await classroom.goto("/");
@@ -1105,7 +1257,7 @@ try {
   await journalPage.goto("/app/capture");
   await journalPage.getByRole("textbox", { name: "快记内容" }).fill(topicB);
   await button(journalPage, "保存快记").click();
-  await button(journalPage, "就这条问小橘").click();
+  await button(journalPage, "按主题学习").click();
   await button(letter(journalPage), "请小橘讲解").click();
   await visible(button(letter(journalPage), "考考我 · 准备开场"));
   assert.equal(teaching.at(-1).q, topicB);

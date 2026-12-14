@@ -1,7 +1,14 @@
-import { useState } from "react";
+import { Fragment, useRef, useState } from "react";
+import type { Article } from "../lib/content";
 import type { Note, Message } from "../lib/state";
 import type { ModelInfo } from "../lib/model";
-import { memorySource, relatedThought, thoughtText } from "../lib/discussion";
+import {
+  discussionInput,
+  discussionTurn,
+  memorySource,
+  relatedThought,
+  thoughtText,
+} from "../lib/discussion";
 import { useAssistant } from "./use-assistant";
 import ui from "./assistant.module.css";
 
@@ -35,7 +42,8 @@ export function Discussion({
   notes,
   messages,
   model,
-  extra,
+  article,
+  loading,
   draft,
   edit,
   refresh,
@@ -45,61 +53,70 @@ export function Discussion({
   notes: Note[];
   messages: Message[];
   model: ModelInfo;
-  extra?: string;
+  article?: Article;
+  loading?: boolean;
   draft: string;
   edit: (v: string) => void;
   refresh: () => Promise<void>;
-  save: (n: Note) => Promise<boolean>;
+  save: (n: Note) => Promise<boolean | "queued">;
 }) {
   const { run, working, stop, notice, unsynced } = useAssistant(refresh);
   const history = messages.filter((m) => m.agent?.thoughtId === note.id);
   if (unsynced && !history.some((m) => m.agent?.id === unsynced.agent?.id))
     history.unshift(unsynced);
-  const last = history[0];
-  const [include, setInclude] = useState(!!extra);
-  const [remember, setRemember] = useState(true);
+  const [fresh, restart] = useState(false);
+  const last = fresh ? undefined : discussionTurn(note, history);
+  const preceding = last?.agent?.parent
+    ? history.find(
+        (m) =>
+          m.agent?.id === last.agent?.parent &&
+          m.agent?.thoughtTime === note.time,
+      )
+    : undefined;
+  const reply = useRef<HTMLDivElement>(null);
+  const [include, setInclude] = useState(true);
+  const [remember, setRemember] = useState(false);
   const [candidate, change] = useState<string>();
   const [status, tell] = useState("");
   const [saving, wait] = useState(false);
   const memory = relatedThought(
-    thoughtText(note) + "\n" + draft,
+    thoughtText(note),
     notes.filter((n) => n.source === memorySource && !n.public),
     note.id,
   )?.note;
-  const original = thoughtText(note);
-  const addition = [
-    remember && memory && "我确认过的记忆：" + memory.body,
-    include && extra,
-  ]
-    .filter(Boolean)
-    .join("\n\n")
-    .slice(0, 4000);
-  const material = [
-    original.slice(0, addition ? 7998 - addition.length : 8000),
-    addition,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-  const opening =
-    include && extra
-      ? "把新材料和我的思考对照，哪一点值得重新判断？"
-      : "帮我挑出最值得验证的一个假设，找一个反例，再问我一个具体问题。";
+  const input = discussionInput(
+    article && !include ? { ...note, source: "" } : note,
+    draft,
+    include ? article : undefined,
+    remember ? memory : undefined,
+  );
+  const hasSource =
+    !!note.source &&
+    !["随身快记", "书桌快记", memorySource].includes(note.source);
+  const waitingForSource = loading && !article && hasSource;
+  const canSend = !waitingForSource && !saving && (!last || !!draft.trim());
   async function send() {
-    if (working || !model.enabled || (!draft.trim() && last && !include))
-      return;
+    if (working || !model.enabled || !canSend) return;
     if (
       await run("ask", {
-        q: draft.trim() || opening,
-        material,
-        topic: "我的思考",
+        ...input,
         thoughtId: note.id,
+        thoughtTime: note.time,
         parent: last?.agent?.id,
         modelVersion: model.version,
       })
     ) {
       edit("");
-      setInclude(false);
+      restart(false);
+      change(undefined);
       tell("");
+      requestAnimationFrame(() => {
+        const answer = reply.current;
+        if (!answer) return;
+        const bounds = answer.getBoundingClientRect();
+        if (bounds.top < 70 || bounds.bottom > innerHeight - 90)
+          answer.scrollIntoView({ block: "start" });
+      });
     }
   }
   async function store() {
@@ -116,33 +133,98 @@ export function Discussion({
     wait(false);
     if (ok) change(undefined);
     tell(
-      ok
-        ? "已记住。可在「我的思考」搜索「小橘记忆」修改或删除。"
-        : "还没记住，请重试。",
+      ok === "queued"
+        ? "记忆已暂存到本机，联网后同步。"
+        : ok
+          ? "已记住。可在「我的思考」搜索「小橘记忆」修改或删除。"
+          : "还没记住，请重试。",
     );
   }
   return (
     <section className={ui.stack} aria-label="思考讨论">
       <div className={ui.card}>
-        <h2 className={ui.heading}>{last ? "接着聊" : "和小橘聊这条思考"}</h2>
-        <p className={ui.thought}>
-          {note.body.slice(0, 220)}
-          {note.body.length > 220 ? "…" : ""}
-        </p>
-        {last && (
-          <div className={ui.recall}>
-            <small>小橘 · 上次聊到</small>
-            <p className={ui.thought}>{last.answer}</p>
-          </div>
+        <h2 className={ui.heading}>
+          {article ? "和小橘讨论这篇文章" : "和小橘讨论这条思考"}
+        </h2>
+        {article ? (
+          <label className={ui.attachment}>
+            <input
+              type="checkbox"
+              checked={include}
+              disabled={!!working}
+              onChange={(e) => setInclude(e.target.checked)}
+            />
+            <span>
+              带上{article.zh ? "中文摘译和" : ""}
+              {article.origin?.kind === "摘要"
+                ? "摘要"
+                : article.origin?.kind === "导读"
+                  ? "导读"
+                  : "文章节选"}{" "}
+              · {article.zh?.title ?? article.title}
+            </span>
+          </label>
+        ) : (
+          note.source && (
+            <small>
+              出处 · {note.source}
+              {waitingForSource
+                ? " · 正在查找原文…"
+                : hasSource
+                  ? " · 未附文章"
+                  : ""}
+            </small>
+          )
         )}
-        {include && (
+        <div className={ui.question}>
+          <small>我的思考</small>
+          {note.body.length > 280 ? (
+            <details>
+              <summary>{note.body.slice(0, 120)}… 展开原文</summary>
+              <p className={ui.thought}>{note.body}</p>
+            </details>
+          ) : (
+            <p className={ui.thought}>{note.body}</p>
+          )}
+        </div>
+        {[preceding, last].map(
+          (turn) =>
+            turn && (
+              <Fragment key={turn.agent!.id}>
+                {turn.question !== note.body.trim() && (
+                  <div className={ui.question}>
+                    <small>我</small>
+                    <p className={ui.thought}>{turn.question}</p>
+                  </div>
+                )}
+                <div
+                  className={ui.recall}
+                  ref={turn === last ? reply : undefined}
+                  aria-live={turn === last ? "polite" : undefined}
+                >
+                  <small>小橘</small>
+                  <p className={ui.thought}>{turn.answer}</p>
+                </div>
+              </Fragment>
+            ),
+        )}
+        {last && (
           <button
-            className="link"
-            disabled={!!working}
-            onClick={() => setInclude(false)}
+            className={ui.link}
+            disabled={!!working || saving}
+            onClick={() => {
+              restart(true);
+              change(undefined);
+              tell("");
+            }}
           >
-            已附新材料 · 移除 ×
+            从原问题重新聊
           </button>
+        )}
+        {!last && !!history.length && (
+          <p className={ui.hint}>
+            这次从原问题开始。之前的回复保留在下方记录中，不会随问题发送。
+          </p>
         )}
         {memory && (
           <label className={ui.thought}>
@@ -159,12 +241,16 @@ export function Discussion({
           <>
             <textarea
               className={ui.reply}
-              aria-label="继续讨论"
-              rows={3}
+              aria-label={last ? "继续讨论" : "补充问题"}
+              rows={2}
               maxLength={2000}
               value={draft}
               disabled={!!working}
-              placeholder={last && !include ? "说说你现在的判断…" : opening}
+              placeholder={
+                last
+                  ? "接着问，或说说你的看法…"
+                  : "可补充一句，留空就直接发送上面的思考"
+              }
               onChange={(e) => edit(e.target.value)}
             />
             <details className={ui.preview}>
@@ -174,32 +260,37 @@ export function Discussion({
               </summary>
               <p>
                 {[
-                  material,
-                  last?.question,
-                  last?.answer.slice(0, 4000),
-                  draft.trim() || opening,
+                  "本次提问：" + input.q,
+                  "主题：" + input.topic,
+                  input.material,
+                  last && "上轮提问：" + last.question,
+                  last && "上轮回复：" + last.answer.slice(0, 4000),
                 ]
                   .filter(Boolean)
                   .join("\n\n")}
               </p>
             </details>
-            <div className={ui.row}>
+            <div className={ui.row + " " + ui.discussActions}>
               {working ? (
-                <button className="plain" onClick={stop}>
+                <button className={ui.secondary} onClick={stop}>
                   正在讨论 · 停止
                 </button>
               ) : (
                 <button
-                  className="primary"
-                  disabled={saving || (!!last && !draft.trim() && !include)}
+                  className={ui.primary}
+                  disabled={!canSend}
                   onClick={send}
                 >
-                  {last ? "发送" : "请小橘先聊聊"}
+                  {last
+                    ? "发送追问"
+                    : draft.trim()
+                      ? "发送讨论"
+                      : "发送我的问题"}
                 </button>
               )}
               {last && candidate === undefined && (
                 <button
-                  className="plain"
+                  className={ui.secondary}
                   onClick={() => {
                     change(
                       last.answer
@@ -237,14 +328,14 @@ export function Discussion({
             <small>私密保存，相关讨论时可带上这条记忆。</small>
             <div className={ui.row}>
               <button
-                className="primary"
+                className={ui.primary}
                 disabled={saving || !!working || !candidate.trim()}
                 onClick={store}
               >
                 确认记住
               </button>
               <button
-                className="plain"
+                className={ui.secondary}
                 disabled={saving}
                 onClick={() => change(undefined)}
               >
@@ -254,9 +345,7 @@ export function Discussion({
           </div>
         )}
         <p role="status">{notice || status}</p>
-        <small>
-          讨论存入私密推演，书房保留最近 80 条问答。每次接着上轮问答聊。
-        </small>
+        <small>讨论仅自己可见。追问时带上这条思考的上一轮问答。</small>
       </div>
       {history.length > 0 && (
         <details className={ui.card}>

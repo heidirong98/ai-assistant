@@ -140,7 +140,7 @@ export function Jot({
       const ok = await submit(newNote);
       if (ok) {
         retry.current = null;
-        receipt(newNote);
+        receipt(ok === true ? newNote : undefined);
         set({ body: "" });
         report(
           ok === "queued"
@@ -246,7 +246,7 @@ export function Jot({
                       ? "保存思考"
                       : "保存快记"}
             </button>
-            {discuss && (
+            {discuss && !offline && (
               <button
                 disabled={busy || !draft.body.trim()}
                 onClick={() => store(true)}
@@ -258,9 +258,14 @@ export function Jot({
         </>
       )}
       {status && <p role="status">{status}</p>}
+      {saved && discuss && (
+        <button className="link" onClick={() => discuss(saved)}>
+          讨论这条思考
+        </button>
+      )}
       {saved && learn && (
         <button className="link" onClick={() => learn(saved)}>
-          就这条问小橘
+          按主题学习
         </button>
       )}
     </section>

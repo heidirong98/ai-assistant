@@ -3,7 +3,8 @@ import { ArrowLeft, ArrowUpRight, ChevronRight, Sparkles } from "lucide-react";
 import type { Journal } from "../../review";
 import type { Book } from "./use-book";
 import type { Note, Message } from "../../../lib/state";
-import { articles, courses } from "../../../lib/content";
+import { Discussion } from "../../discussion";
+import { articles, courses, type Article } from "../../../lib/content";
 import { followups } from "../../../lib/followups";
 import type { Growth } from "../../use-growth";
 import type { ModelInfo } from "../../../lib/model";
@@ -90,22 +91,33 @@ export function PocketAssistant({
   backLabel = "返回成长",
   reading,
   questionDraft,
+  thoughtId,
+  sourceArticle,
+  loading,
 }: {
   book: Book;
   daily: Growth;
   back: () => void;
   journal: Journal;
+  thoughtId?: string;
+  sourceArticle?: Article;
+  loading?: boolean;
   backLabel?: string;
   reading?: { title: string; body: string[]; remove: (sent?: boolean) => void };
   questionDraft?: { value: string; edit: (value: string) => void };
 }) {
+  const thought = book.state.notes.find((n) => n.id === thoughtId);
   const [data, show] = useState<Inbox>();
   const [error, fail] = useState(false);
   async function load(signal?: AbortSignal) {
-    const res = await privateFetch("/api/assistant", {
-      cache: "no-store",
-      signal,
-    });
+    const res = await privateFetch(
+      "/api/assistant" +
+        (thoughtId ? "?thoughtId=" + encodeURIComponent(thoughtId) : ""),
+      {
+        cache: "no-store",
+        signal,
+      },
+    );
     if (!res.ok) throw Error();
     const fresh = await res.json();
     if (!signal?.aborted) {
@@ -120,7 +132,7 @@ export function PocketAssistant({
       if (!controller.signal.aborted) fail(true);
     });
     return () => controller.abort();
-  }, [book.offline]);
+  }, [book.offline, thoughtId]);
   return (
     <div className={css.stack}>
       <div className={css.split}>
@@ -130,7 +142,25 @@ export function PocketAssistant({
         </button>
         <b>知行助手</b>
       </div>
-      {data ? (
+      {thoughtId && !thought ? (
+        <p role="status">这条思考已变更，请返回查看。</p>
+      ) : data && thought && questionDraft ? (
+        <Discussion
+          key={thought.id + ":" + thought.time}
+          note={thought}
+          notes={book.state.notes}
+          messages={data.recent}
+          model={data.modelConfig}
+          article={sourceArticle}
+          loading={loading}
+          draft={questionDraft.value}
+          edit={questionDraft.edit}
+          refresh={async () => {
+            await Promise.all([load(), book.refresh()]);
+          }}
+          save={book.capture}
+        />
+      ) : data ? (
         <Assistant
           model={data.modelConfig}
           reading={reading}

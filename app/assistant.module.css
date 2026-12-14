@@ -439,6 +439,7 @@
   line-height: 1.8;
 }
 .recall {
+  scroll-margin-block-start: 76px;
   background: #f2f6ef;
   color: var(--ink);
   margin: 14px 0;
@@ -473,4 +474,44 @@
   height: 18px;
   vertical-align: middle;
   accent-color: var(--pine);
+}
+
+.attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pine);
+  min-height: 44px;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.65;
+  cursor: pointer;
+}
+.attachment input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--pine);
+}
+.question {
+  margin: 14px 0;
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid #bad0bf;
+  line-height: 1.8;
+}
+.question p,
+.recall .thought {
+  margin: 4px 0 0;
+}
+.question summary {
+  cursor: pointer;
+}
+.hint {
+  font-size: 14px;
+  color: #53685c;
+  line-height: 1.75;
+}
+.discussActions button {
+  min-height: 44px;
+  margin-top: 0;
 }
