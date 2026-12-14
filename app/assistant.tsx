@@ -18,6 +18,7 @@ import type { ModelInfo } from "../lib/model";
 import type { GrowthView } from "../lib/growth";
 import { supportsWeb } from "../lib/followups";
 import { FollowupList } from "./assistant-followups";
+import { threadContext } from "../lib/discussion";
 import { History, Steps, type Source } from "./assistant-history";
 import { useAssistant } from "./use-assistant";
 import ui from "./assistant.module.css";
@@ -79,6 +80,7 @@ export function Assistant({
     unsynced && !messages.some((m) => m.agent?.id === unsynced.agent?.id)
       ? [unsynced, ...messages]
       : messages;
+  const thread = threadContext(previous, turns);
   function focus() {
     quick?.toggle(false);
     requestAnimationFrame(() => {
@@ -109,6 +111,7 @@ export function Assistant({
       modelVersion: model.version,
       growthRev: useGoal ? growth.rev : undefined,
       parent: previous?.agent?.id,
+      threadIds: previous?.agent ? thread.map((t) => t.id) : undefined,
       followup: task?.id,
       attachFollowup: !!task,
       webQuery: webSearch ? query.trim() : undefined,
@@ -213,6 +216,17 @@ export function Assistant({
                 </button>
               )}
             </div>
+          )}
+          {!!thread.length && (
+            <details className={ui.preview}>
+              <summary>核对附带的前文 · {thread.length} 轮</summary>
+              {thread.map((t) => (
+                <p key={t.id}>
+                  {t.question}
+                  {t.answer && "\n" + t.answer}
+                </p>
+              ))}
+            </details>
           )}
           {reading && (
             <details className={ui.preview}>
@@ -381,6 +395,7 @@ export function Assistant({
         />
       )}
       <History
+        save={journal.submit}
         notes={notes}
         busy={busy}
         source={source}

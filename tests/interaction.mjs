@@ -141,6 +141,37 @@ const provider = createServer(async (req, res) => {
   let content = "模型连接正常";
   if (messages[0].content.includes("正在和用户讨论一条笔记")) {
     const data = JSON.parse(messages[1].content);
+    if (data.question === "记住我想练习的能力" && messages.length === 2) {
+      const calls = [
+        [
+          "propose_memory",
+          { kind: "能力练习", text: "讨论产品时，先问我谁付费。" },
+        ],
+        [
+          "draft_followup",
+          { action: "换个场景分析成本", verify: "能否独立指出支付方", days: 3 },
+        ],
+      ];
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: null,
+                tool_calls: calls.map(([name, args], i) => ({
+                  id: "call" + i,
+                  type: "function",
+                  function: { name, arguments: JSON.stringify(args) },
+                })),
+              },
+            },
+          ],
+        }),
+      );
+      return;
+    }
     discussions.push(data);
     content = data.lastExchange
       ? "追问回复，先核对解题条件。"
@@ -1156,6 +1187,42 @@ try {
     await visible(button(phone, "发送追问"));
     assert.equal(discussions[4].question, secondQuestion);
     assert.match(discussions[4].reading.title, /酒店/);
+    const prompt = phone.getByRole("textbox", { name: "继续讨论" });
+    const permission = phone.getByRole("checkbox", { name: /本次查我的书房/ });
+    assert.equal(await permission.isChecked(), false);
+    await permission.check();
+    await prompt.fill("记住我想练习的能力");
+    await button(phone, "发送追问").click();
+    const confirm = button(phone, "确认记住");
+    await visible(confirm);
+    assert.equal(await permission.isChecked(), false);
+    assert.equal(
+      (await state()).notes.some((n) => n.source === "小橘记忆"),
+      false,
+    );
+    const suggestion = phone.getByRole("textbox", { name: "待确认的记忆" });
+    assert.match(await suggestion.inputValue(), /谁付费/);
+    await suggestion.fill("【能力练习】先问谁付费，再核对成本。");
+    await suggestion.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await shot(phone, "memory-confirm");
+    await confirm.click();
+    await visible(phone.getByText(/已记住。可在/));
+    assert.ok(
+      (await state()).notes.some(
+        (n) =>
+          n.source === "小橘记忆" && !n.public && n.body.includes("再核对成本"),
+      ),
+    );
+    await button(phone, "采纳并跟进").click();
+    await visible(phone.getByText(/已采纳 · .*回看/).first());
+    await phone.getByText("有相关记忆 · 选择带上").click();
+    await phone.getByRole("checkbox", { name: /先问谁付费/ }).check();
+    await prompt.fill("帮我换个例子");
+    await button(phone, "发送追问").click();
+    await visible(phone.getByText("讨论记录 · 3 轮"));
+    assert.equal(discussions[6].earlier[0].question, secondQuestion);
+    assert.match(discussions[6].reading.excerpt, /再核对成本/);
+    assert.doesNotMatch(discussions[6].scope, /允许查阅/);
     await button(phone, "返回阅读").click();
     await visible(button(phone, "就这篇问"));
     await phone.close();

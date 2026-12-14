@@ -1,3 +1,5 @@
+import { MemoryCard } from "./memory-draft";
+import type { Journal } from "./review";
 import { ArrowUpRight, Check, CornerDownRight, ListChecks } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Message, Note } from "../lib/state";
@@ -23,6 +25,7 @@ export function Steps({ items }: { items: AgentStep[] }) {
 }
 
 type Actions = {
+  save: Journal["submit"];
   notes: Note[];
   busy: boolean;
   adopt: (id: string) => void;
@@ -32,6 +35,7 @@ type Actions = {
 
 function Exchange({
   message,
+  save,
   index,
   notes,
   busy,
@@ -40,9 +44,6 @@ function Exchange({
   source,
 }: Actions & { message: Message; index: number }) {
   const { agent, question, answer, sources, by } = message;
-  const proposal = agent?.proposal;
-  const accepted =
-    proposal && notes.find((note) => note.id === "agent:" + agent.id);
   return (
     <article id={"chat-" + index} className={ui.exchange}>
       <div className={ui.question}>{question}</div>
@@ -88,35 +89,14 @@ function Exchange({
           })}
         </div>
       )}
-      {!!agent?.steps.length && (
-        <details className={ui.trace}>
-          <summary>查看 {agent.steps.length} 步操作</summary>
-          <Steps items={agent.steps} />
-        </details>
-      )}
-      {proposal && (
-        <div className={ui.proposal}>
-          <b>
-            <ListChecks size={17} />
-            {accepted
-              ? "已采纳 · " + accepted.checkOn + " 回看"
-              : "跟进建议 · " + proposal.days + " 天后回看"}
-          </b>
-          <p>{accepted?.body || proposal.action}</p>
-          <div className={ui.muted}>
-            验证标准 · {accepted?.hypothesis || proposal.verify}
-          </div>
-          {!accepted && (
-            <button
-              className={ui.secondary}
-              disabled={busy}
-              onClick={() => adopt(agent.id)}
-            >
-              <Check size={16} />
-              采纳并跟进
-            </button>
-          )}
-        </div>
+      {agent && (
+        <RunDetails
+          agent={agent}
+          notes={notes}
+          busy={busy}
+          adopt={adopt}
+          save={save}
+        />
       )}
       {agent && (
         <button
@@ -157,5 +137,72 @@ export function History({
         />
       ))}
     </section>
+  );
+}
+
+export function RunDetails({
+  agent,
+  notes,
+  busy,
+  adopt,
+  save,
+  manual,
+  fallback,
+}: Pick<Actions, "notes" | "busy" | "adopt" | "save"> & {
+  agent: NonNullable<Message["agent"]>;
+  manual?: boolean;
+  fallback?: string;
+}) {
+  const proposal = agent?.proposal;
+  const accepted =
+    proposal && notes.find((note) => note.id === "agent:" + agent.id);
+  return (
+    <>
+      {manual && (
+        <small>
+          {agent.calls} 次模型请求 ·{" "}
+          {agent.steps.length ? "有操作记录" : "直接回答"}
+        </small>
+      )}
+      {manual && " "}
+      <MemoryCard
+        turnId={agent.id}
+        draft={agent.memory ?? fallback}
+        notes={notes}
+        save={save}
+        busy={busy}
+        manual={manual}
+      />
+      {!!agent?.steps.length && (
+        <details className={ui.trace}>
+          <summary>查看 {agent.steps.length} 步操作</summary>
+          <Steps items={agent.steps} />
+        </details>
+      )}
+      {proposal && (
+        <div className={ui.proposal}>
+          <b>
+            <ListChecks size={17} />
+            {accepted
+              ? "已采纳 · " + accepted.checkOn + " 回看"
+              : "跟进建议 · " + proposal.days + " 天后回看"}
+          </b>
+          <p>{accepted?.body || proposal.action}</p>
+          <div className={ui.muted}>
+            验证标准 · {accepted?.hypothesis || proposal.verify}
+          </div>
+          {!accepted && (
+            <button
+              className={ui.secondary}
+              disabled={busy}
+              onClick={() => adopt(agent.id)}
+            >
+              <Check size={16} />
+              采纳并跟进
+            </button>
+          )}
+        </div>
+      )}
+    </>
   );
 }

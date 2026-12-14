@@ -1,3 +1,4 @@
+import { teachingPrinciples } from "../../../lib/mentor";
 import { actions } from "../../../lib/learning";
 import { tutorPrompt, parseLesson } from "../../../lib/tutor-prompt";
 import { modelStore, complete, modelFailure } from "../../../lib/model";
@@ -87,6 +88,8 @@ export async function POST(r: Request) {
           "你是知行的" +
           reply.by +
           "。\n" +
+          teachingPrinciples +
+          "\n" +
           principlePrompt +
           "\n" +
           answerStyle +

@@ -529,3 +529,151 @@ test("思考讨论只带上指定材料，不能串接其他思考的问答", as
     prepareAgent(db, models, { ...next, thoughtTime: time + 1 }),
   );
 });
+
+test("六轮讨论从案例转向能力，纠正、记忆、跟进分别保留，重新聊不带前文", async (t) => {
+  const { input, run, respond, db, models, time, calls, tools } = setup(t);
+  const base = {
+    ...input,
+    thoughtId: "first",
+    thoughtTime: time,
+    discussionTools: true,
+    book: false,
+  };
+  const ids: string[] = [];
+  for (const question of [
+    "社区共享空间有需求吗",
+    "我为什么没想到支付方",
+    "这背后是什么机制",
+    "想训练自己的判断",
+    "跳出案例，谈我的成长",
+  ]) {
+    const result = await run(
+      { ...base, q: question, parent: ids.at(-1), threadIds: ids },
+      respond({ content: "回答" + ids.length }),
+    );
+    ids.push(result.agent!.id);
+  }
+  const memory = {
+    kind: "能力练习",
+    text: "当我说产品有价值时，先问我谁愿意付费。",
+  };
+  const final = {
+    ...base,
+    parent: ids.at(-1),
+    threadIds: ids,
+    q: "记住这个方向，下次提醒我练习",
+  };
+  assert.throws(() =>
+    prepareAgent(db, models, { ...final, threadIds: ids.slice(1) }),
+  );
+  const msg = await run(
+    final,
+    respond(tools(["propose_memory", memory], ["draft_followup", plan]), {
+      content: "等你确认。",
+    }),
+  );
+  const data = JSON.parse(calls[5].messages[1].content);
+  assert.equal(data.earlier.length, 4);
+  assert.equal(data.earlier[1].question, "我为什么没想到支付方");
+  assert.equal(data.lastExchange.question, "跳出案例，谈我的成长");
+  assert.match(calls[5].messages[0].content, /单次遗漏不能证明/);
+  assert.doesNotMatch(
+    JSON.stringify(calls),
+    /无关的家事|增长了八单|recall_memories/,
+  );
+  assert.deepEqual(msg.agent?.memory, memory);
+  assert.deepEqual(msg.agent?.proposal, plan);
+  assert.equal(db.read().notes.length, 3);
+  assert.equal(msg.agent?.calls, 2);
+  await run({ ...base, threadIds: [] }, respond({ content: "新讨论" }));
+  assert.doesNotMatch(
+    JSON.stringify(calls.at(-1)),
+    /共享空间|跳出案例，谈我的成长/,
+  );
+  assert.equal(
+    adoptFollowup(db, { id: msg.agent!.id, confirm: true }).body,
+    plan.action,
+  );
+});
+
+test("跨行业召回仅使用已确认的私密记忆，撤销查询后不能调用", async (t) => {
+  const { input, run, respond, db, time, calls, tools } = setup(t);
+  const n = {
+    id: "m",
+    time,
+    body: "养老机构由谁买单",
+    kind: "随想",
+    source: "小橘记忆",
+  };
+  db.write({
+    ...db.read(),
+    notes: [
+      ...db.read().notes,
+      n,
+      { ...n, id: "pub", body: "公开的订阅例子", public: true },
+      { ...n, id: "other", body: "诗词欣赏" },
+    ],
+  });
+  const base = {
+    ...input,
+    thoughtId: "first",
+    thoughtTime: time,
+    discussionTools: true,
+    q: "软件订阅能盈利吗",
+  };
+  const read = () =>
+    respond(tools(["recall_memories", { query: "订阅盈利" }]), {
+      content: "对照记忆 [1]",
+    });
+  const msg = await run(base, read());
+  assert.match(JSON.stringify(calls[1]), /养老机构由谁买单/);
+  assert.doesNotMatch(JSON.stringify(calls[1]), /诗词欣赏|公开的订阅例子/);
+  assert.equal(msg.sources?.[0].id, "note:m");
+  await run({ ...base, book: false }, read());
+  assert.doesNotMatch(JSON.stringify(calls.slice(2)), /养老机构由谁买单/);
+});
+
+test("回看能力按时间对照意愿、实际作答与纠正，删除后不再召回", async (t) => {
+  const { input, run, respond, db, time, calls, tools } = setup(t);
+  const n = {
+    id: "practice",
+    body: "【能力练习】我想练习判断付费意愿",
+    time,
+    kind: "随想",
+    source: "小橘记忆",
+  };
+  db.write({
+    ...db.read(),
+    notes: [
+      n,
+      {
+        ...n,
+        id: "actual",
+        time: time + 20,
+        kind: "复盘",
+        source: "跟进结果",
+        body: "酒店由公司买单，员工选择",
+      },
+      {
+        ...n,
+        id: "draft",
+        time: time + 10,
+        source: "助手跟进",
+        checkOn: "2026-12-30",
+        body: "分析订阅收入",
+      },
+    ],
+  });
+  const compare = () =>
+    respond(tools(["review_capability", { query: "订阅收入" }]), {
+      content: "对照 [1] [2]",
+    });
+  await run(input, compare());
+  const evidence = JSON.parse(calls[1].messages.at(-1)!.content);
+  assert.equal(evidence.length, 2);
+  assert.match(evidence[0].excerpt, /付费意愿/);
+  assert.match(evidence[1].excerpt, /公司买单/);
+  db.write({ ...db.read(), notes: [n] });
+  await run(input, compare());
+  assert.doesNotMatch(JSON.stringify(calls.slice(2)), /公司买单/);
+});

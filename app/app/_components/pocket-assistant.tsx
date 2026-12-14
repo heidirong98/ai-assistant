@@ -146,6 +146,7 @@ export function PocketAssistant({
         <p role="status">这条思考已变更，请返回查看。</p>
       ) : data && thought && questionDraft ? (
         <Discussion
+          growth={daily.view}
           key={thought.id + ":" + thought.time}
           note={thought}
           notes={book.state.notes}

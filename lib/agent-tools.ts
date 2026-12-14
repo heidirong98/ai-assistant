@@ -1,3 +1,12 @@
+import { beijingDay } from "./reflections.mjs";
+import {
+  rankedMemories,
+  skillEvidence,
+  memorySource,
+  validMemory,
+  memoryKinds,
+  type MemoryDraft,
+} from "./discussion";
 import { initial, type State, type Message } from "./state";
 import { readEvidence, searchEvidence, type Evidence } from "./knowledge";
 import {
@@ -146,6 +155,7 @@ export function agentTools(
   emit: (step: AgentStep) => void,
 ) {
   const sources: Source[] = [];
+  let memory: MemoryDraft | undefined;
   let proposal: FollowupDraft | undefined;
   const seen = new Set<string>();
   const steps: AgentStep[] = [];
@@ -184,6 +194,24 @@ export function agentTools(
     };
   };
   const tools: Tool[] = [
+    {
+      name: "propose_memory",
+      label: "起草记忆",
+      description:
+        "用户明确要求时拟一条待确认的第一人称记忆，text 最多580字，kind 必须是" +
+        memoryKinds.join("、") +
+        "之一。不会写入长期记忆。",
+      fields: { kind: "string", text: "string" },
+      required: ["kind", "text"],
+      execute(args) {
+        if (memory || !validMemory(args)) return;
+        memory = { kind: args.kind, text: args.text.trim() };
+        return {
+          detail: memory.kind + " · 待确认",
+          data: { pending: true, ...memory },
+        };
+      },
+    },
     {
       name: "search_study",
       label: book ? "检索书房" : "检索内置选读",
@@ -281,41 +309,96 @@ export function agentTools(
     },
   ];
   if (book)
-    tools.push({
-      name: "find_results",
-      label: "核对实践结果",
-      description:
-        "对照原假设找真实结果。可用关键词 query 限定范围，不传则看最近的复盘、纠正和有结果的记录。再用 read_source 查原始问题。",
-      fields: { query: "string" },
-      required: [],
-      execute({ query }) {
-        if (
-          query !== undefined &&
-          (typeof query !== "string" || query.length > 120)
-        )
-          return;
-        const notes = scope.notes
-          .filter(
-            (n) =>
-              n.kind === "复盘" ||
-              n.outcome?.trim() ||
-              n.takeaway?.trim() ||
-              n.source.startsWith("判断纠正"),
-          )
-          .sort((a, b) => b.time - a.time);
-        const filter = { ...initial, notes };
-        const text = typeof query === "string" ? query.trim() : "";
-        return found(
-          searchEvidence(
-            filter,
-            text,
-            text ? [] : notes.slice(0, 4).map((n) => "note:" + n.id),
-          )
-            .filter((s) => s.id.startsWith("note:"))
-            .slice(0, 5),
-        );
+    tools.push(
+      {
+        name: "recall_memories",
+        label: "回看记忆",
+        description:
+          "按可迁移的能力或问题查用户确认的记忆，query 如支付意愿、因果推理。无匹配时可换词。以本人新反馈修正旧假设。",
+        fields: { query: "string" },
+        required: ["query"],
+        execute({ query }) {
+          if (typeof query !== "string" || !query.trim() || query.length > 120)
+            return;
+          const rows = rankedMemories(query, scope.notes);
+          const hits = rows.filter((r) => r.score);
+          return found(
+            hits.slice(0, 5).map(({ note }) => ({
+              id: "note:" + note.id,
+              kind: "思考" as const,
+              title: "小橘记忆 · " + note.body.slice(0, 24),
+              excerpt: note.body.slice(0, 600),
+            })),
+          );
+        },
       },
-    });
+      {
+        name: "review_capability",
+        label: "对照能力练习",
+        description:
+          "query 填一项通用能力的具体机制，例如商业付费、因果验证。跨主题按时间对照记忆、本人思考与实践，检验迁移，留意反例。匹配只是线索，不是能力评级。",
+        fields: { query: "string" },
+        required: ["query"],
+        execute({ query }) {
+          if (typeof query !== "string" || !query.trim() || query.length > 120)
+            return;
+          return found(
+            skillEvidence(query, scope.notes).map((n) => ({
+              id: "note:" + n.id,
+              kind: n.kind === "复盘" ? ("复盘" as const) : ("思考" as const),
+              title:
+                beijingDay(new Date(n.time)) +
+                " · " +
+                (n.source === memorySource ? "已确认记忆" : n.kind) +
+                " · " +
+                n.body.slice(0, 24),
+              excerpt: [
+                n.body.slice(0, 320),
+                n.outcome && "结果：" + n.outcome.slice(0, 160),
+                n.takeaway && "定见：" + n.takeaway.slice(0, 120),
+              ]
+                .filter(Boolean)
+                .join("\n"),
+            })),
+          );
+        },
+      },
+      {
+        name: "find_results",
+        label: "核对实践结果",
+        description:
+          "对照原假设找真实结果。可用关键词 query 限定范围，不传则看最近的复盘、纠正和有结果的记录。再用 read_source 查原始问题。",
+        fields: { query: "string" },
+        required: [],
+        execute({ query }) {
+          if (
+            query !== undefined &&
+            (typeof query !== "string" || query.length > 120)
+          )
+            return;
+          const notes = scope.notes
+            .filter(
+              (n) =>
+                n.kind === "复盘" ||
+                n.outcome?.trim() ||
+                n.takeaway?.trim() ||
+                n.source.startsWith("判断纠正"),
+            )
+            .sort((a, b) => b.time - a.time);
+          const filter = { ...initial, notes };
+          const text = typeof query === "string" ? query.trim() : "";
+          return found(
+            searchEvidence(
+              filter,
+              text,
+              text ? [] : notes.slice(0, 4).map((n) => "note:" + n.id),
+            )
+              .filter((s) => s.id.startsWith("note:"))
+              .slice(0, 5),
+          );
+        },
+      },
+    );
   if (growth)
     tools.push({
       name: "review_progress",
@@ -452,6 +535,9 @@ export function agentTools(
     cite,
     register,
     record,
+    get memory() {
+      return memory;
+    },
     get proposal() {
       return proposal;
     },

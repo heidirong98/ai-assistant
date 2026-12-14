@@ -1,3 +1,4 @@
+import { memorySource } from "./discussion";
 import { checkpoints, recommend, type Plan } from "./learning";
 import type { Reading } from "./reading-catalog";
 import { validDay } from "./reflections.mjs";
@@ -129,6 +130,15 @@ function interests(s: State, day: string, active: StudyFocus) {
       add(q, "最近提问", (current ? 108 : 66) - i, current);
     } else add([n.title, n.body].join(" "), "最近笔记", 48 - i);
   }
+  for (const n of s.notes
+    .filter(
+      (n) =>
+        n.source === memorySource &&
+        !n.public &&
+        n.body.startsWith("【能力练习】"),
+    )
+    .slice(0, 3))
+    add(n.body.slice("【能力练习】".length), "能力练习", 60);
   if (s.focus) add(s.focus, "学习方向", 45);
   for (const t of s.themes ?? []) add(t, "探索主题", 30);
   for (const t of s.stars.slice(-15)) add(t, "和收藏相关", 40);

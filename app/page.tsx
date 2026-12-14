@@ -1794,6 +1794,7 @@ function Study({ username }: { username: string }) {
                 <p role="status">这条思考已变更，请返回查看。</p>
               ) : thought ? (
                 <Discussion
+                  growth={growth.view}
                   key={thought.id + ":" + thought.time}
                   note={thought}
                   notes={s.notes}

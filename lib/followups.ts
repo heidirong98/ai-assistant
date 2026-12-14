@@ -1,3 +1,4 @@
+import { validMemory, type MemoryDraft } from "./discussion";
 import type { Note } from "./state";
 import { validDay } from "./reflections.mjs";
 
@@ -11,6 +12,7 @@ export type AgentRun = {
   thoughtTime?: number;
   calls: number;
   steps: AgentStep[];
+  memory?: MemoryDraft;
   proposal?: FollowupDraft;
 };
 
@@ -62,6 +64,7 @@ export function validRun(a: AgentRun) {
     a.steps.every(
       (step) => step && text(step.label, 36) && text(step.detail, 240),
     ) &&
+    (a.memory === undefined || validMemory(a.memory)) &&
     (a.proposal === undefined || validDraft(a.proposal))
   );
 }

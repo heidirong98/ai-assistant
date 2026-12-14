@@ -116,3 +116,110 @@ export function discussionInput(
     .join("\n\n");
   return { q: question, topic: (title || "我的思考").slice(0, 128), material };
 }
+
+// Walk only the selected branch. Keep recent turns, then compact older ones
+// to the user's words so a correction can outlive a long model response.
+export function threadContext(last: Message | undefined, history: Message[]) {
+  const turns = [];
+  const seen = new Set<string>();
+  const byId = new Map(history.map((m) => [m.agent?.id, m]));
+  let turn = last;
+  while (turn?.agent && turns.length < 16) {
+    const a = turn.agent;
+    if (
+      seen.has(a.id) ||
+      a.thoughtId !== last?.agent?.thoughtId ||
+      a.thoughtTime !== last?.agent?.thoughtTime
+    )
+      break;
+    seen.add(a.id);
+    const depth: number = turns.length;
+    turns.push({
+      id: a.id,
+      question: shorten(turn.question, depth < 6 ? 2000 : 300),
+      answer: depth < 6 ? shorten(turn.answer, depth ? 1800 : 4000) : undefined,
+    });
+    turn = a.parent ? byId.get(a.parent) : undefined;
+  }
+  return turns.reverse();
+}
+
+export const memoryKinds = [
+  "成长目标",
+  "学习偏好",
+  "经历",
+  "知识",
+  "能力练习",
+  "实践反馈",
+] as const;
+export type MemoryDraft = { kind: (typeof memoryKinds)[number]; text: string };
+export function validMemory(value: unknown): value is MemoryDraft {
+  const m = value as MemoryDraft;
+  return (
+    !!m &&
+    memoryKinds.includes(m.kind) &&
+    typeof m.text === "string" &&
+    !!m.text.trim() &&
+    m.text.length <= 580
+  );
+}
+
+const lenses = [
+  /支付|付费|买单|变现|商业|盈利|利润|成本|定价|收入|溢价|收费|订阅|市场|交付|价值|需求|稀缺/,
+  /因果|证据|反例|相关性|对照|样本|验证|归因|统计|增量/,
+  /二阶|反馈循环|连锁|抵消|系统思维|博弈|竞争|激励|约束/,
+  /行为|动机|心理|用户体验|习惯|留存|转化/,
+  /判断力|成长|能力|视角|短板|盲区|分析问题|思维|迁移/,
+];
+export function rankedMemories(query: string, notes: Note[], exclude?: string) {
+  return rankBySkill(
+    query,
+    notes.filter(
+      (n) => !n.public && n.source === memorySource && n.id !== exclude,
+    ),
+  );
+}
+
+function rankBySkill(query: string, notes: Note[]) {
+  const words = terms(query);
+  const active = lenses.filter((l) => l.test(query));
+  return notes
+
+    .map((note) => {
+      const text = [note.body, note.outcome, note.takeaway]
+        .join(" ")
+        .slice(0, 2000);
+      const matches = [...terms(text)].filter((w) => words.has(w)).length;
+      const shared = active.filter((l) => l.test(text)).length;
+      return { note, score: shared * 4 + (matches >= 2 ? matches : 0) };
+    })
+    .sort((a, b) => b.score - a.score || b.note.time - a.note.time);
+}
+
+// Keep intentions separate from independent attempts. Recompute on read so
+// removing a note also removes it from future comparisons.
+export function skillEvidence(query: string, notes: Note[]) {
+  const related = rankBySkill(
+    query,
+    notes.filter(
+      (n) => !n.public && !n.study && !n.checkOn && n.source !== memorySource,
+    ),
+  ).filter((r) => r.score);
+  const selected = rankedMemories(query, notes)
+    .filter((r) => r.score)
+    .slice(0, 2)
+    .map((r) => r.note);
+  for (const practice of [true, false]) {
+    const examples = related.filter(
+      ({ note: n }) =>
+        Boolean(
+          n.kind === "复盘" ||
+          n.outcome ||
+          n.takeaway ||
+          n.source.startsWith("判断纠正"),
+        ) === practice,
+    );
+    selected.push(...examples.slice(0, 2).map((r) => r.note));
+  }
+  return selected.sort((a, b) => a.time - b.time);
+}

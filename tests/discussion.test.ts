@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   discussionInput,
+  threadContext,
   discussionTurn,
   noteArticle,
   relatedThought,
@@ -72,4 +73,30 @@ test("旧版提问、修改前的回答和别的笔记不出现在当前讨论",
   assert.equal(discussionTurn(note, old), undefined);
   const latest = { ...m, agent: { ...m.agent, thoughtTime: note.time } };
   assert.equal(discussionTurn(note, [...old, latest]), latest);
+});
+
+test("长对话压缩前文，隔离断链和循环", () => {
+  const history = Array.from({ length: 20 }, (_, i) => ({
+    question: "问题" + i,
+    answer: "甲".repeat(5000) + "尾",
+    by: "小橘",
+    agent: {
+      id: String(i),
+      parent: String(i - 1),
+      time: i,
+      thoughtId: "a",
+      thoughtTime: 1,
+      calls: 1,
+      steps: [],
+    },
+  }));
+  const turns = threadContext(history.at(-1), history);
+  assert.equal(turns.length, 16);
+  assert.equal(turns[0].question, "问题4");
+  assert.equal(turns.filter((t) => t.answer).length, 6);
+  assert.ok(turns.at(-1)!.answer!.endsWith("尾"));
+  history[18].agent.thoughtTime = 2;
+  assert.equal(threadContext(history.at(-1), history).length, 1);
+  history[19].agent.parent = "19";
+  assert.equal(threadContext(history.at(-1), history).length, 1);
 });

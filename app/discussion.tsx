@@ -1,3 +1,5 @@
+import { RunDetails, Steps } from "./assistant-history";
+import type { GrowthView } from "../lib/growth";
 import { Fragment, useRef, useState } from "react";
 import { RichAnswer } from "./rich-answer";
 import type { Article } from "../lib/content";
@@ -7,6 +9,8 @@ import {
   discussionInput,
   discussionTurn,
   memorySource,
+  rankedMemories,
+  threadContext,
   relatedThought,
   thoughtText,
 } from "../lib/discussion";
@@ -40,6 +44,7 @@ export function Recall({
 
 export function Discussion({
   note,
+  growth,
   notes,
   messages,
   model,
@@ -51,6 +56,7 @@ export function Discussion({
   save,
 }: {
   note: Note;
+  growth?: GrowthView;
   notes: Note[];
   messages: Message[];
   model: ModelInfo;
@@ -61,7 +67,7 @@ export function Discussion({
   refresh: () => Promise<void>;
   save: (n: Note) => Promise<boolean | "queued">;
 }) {
-  const { run, working, stop, notice, unsynced } = useAssistant(refresh);
+  const { steps, run, working, stop, notice, unsynced } = useAssistant(refresh);
   const history = messages.filter((m) => m.agent?.thoughtId === note.id);
   if (unsynced && !history.some((m) => m.agent?.id === unsynced.agent?.id))
     history.unshift(unsynced);
@@ -79,26 +85,28 @@ export function Discussion({
   const lastPrefix = useRef("");
   const [showHistory, setShowHistory] = useState(false);
   const [include, setInclude] = useState(true);
-  const [remember, setRemember] = useState(false);
-  const [candidate, change] = useState<string>();
-  const [status, tell] = useState("");
-  const [saving, wait] = useState(false);
-  const memory = relatedThought(
-    thoughtText(note),
-    notes.filter((n) => n.source === memorySource && !n.public),
+  const [tools, setTools] = useState(true);
+  const [book, allow] = useState(false);
+  const [chosen, choose] = useState("");
+  const thread = threadContext(last, history);
+  const memories = rankedMemories(
+    thoughtText(note) + " " + draft,
+    notes,
     note.id,
-  )?.note;
+  );
+  const memory = memories.find((r) => r.note.id === chosen)?.note;
+  const goal = book && growth?.enabled ? growth : undefined;
   const input = discussionInput(
     article && !include ? { ...note, source: "" } : note,
     draft,
     include ? article : undefined,
-    remember ? memory : undefined,
+    memory,
   );
   const hasSource =
     !!note.source &&
     !["随身快记", "书桌快记", memorySource].includes(note.source);
   const waitingForSource = loading && !article && hasSource;
-  const canSend = !waitingForSource && !saving && (!last || !!draft.trim());
+  const canSend = !waitingForSource && (!last || !!draft.trim());
   function followPoint(title: string) {
     const topic = title.replace(/[。？！?!：:]$/, "");
     const prefix = "关于「" + topic + "」，";
@@ -125,6 +133,10 @@ export function Discussion({
     if (
       await run("ask", {
         ...input,
+        discussionTools: tools,
+        book,
+        growthRev: goal?.rev,
+        threadIds: thread.map((t) => t.id),
         thoughtId: note.id,
         thoughtTime: note.time,
         parent: last?.agent?.id,
@@ -134,8 +146,8 @@ export function Discussion({
       edit("");
       lastPrefix.current = "";
       restart(false);
-      change(undefined);
-      tell("");
+      allow(false);
+      choose("");
       requestAnimationFrame(() => {
         const answer = reply.current;
         if (!answer) return;
@@ -144,27 +156,6 @@ export function Discussion({
           answer.scrollIntoView({ block: "start" });
       });
     }
-  }
-  async function store() {
-    if (!candidate?.trim() || saving) return;
-    wait(true);
-    const ok = await save({
-      id: crypto.randomUUID(),
-      time: Date.now(),
-      kind: "随想",
-      source: memorySource,
-      body: candidate.trim(),
-      public: false,
-    });
-    wait(false);
-    if (ok) change(undefined);
-    tell(
-      ok === "queued"
-        ? "记忆已暂存到本机，联网后同步。"
-        : ok
-          ? "已记住。可在「我的思考」搜索「小橘记忆」修改或删除。"
-          : "还没记住，请重试。",
-    );
   }
   return (
     <section className={ui.stack} aria-label="思考讨论">
@@ -241,14 +232,36 @@ export function Discussion({
               </Fragment>
             ),
         )}
+        {last?.agent && (
+          <>
+            {last.sources?.map((item) => (
+              <small key={item.ref}>
+                [{item.ref}] {item.kind} · {item.title}
+              </small>
+            ))}
+            <RunDetails
+              key={last.agent.id}
+              agent={last.agent}
+              notes={notes}
+              busy={!!working}
+              save={save}
+              manual
+              fallback={last.answer
+                .match(/建议记住[：:]([^\n]+)/)?.[1]
+                ?.trim()
+                .slice(0, 580)}
+              adopt={(id) => void run("adopt", { id, confirm: true })}
+            />
+          </>
+        )}
         {last && (
           <button
             className={ui.link}
-            disabled={!!working || saving}
+            disabled={!!working}
             onClick={() => {
               restart(true);
-              change(undefined);
-              tell("");
+              allow(false);
+              choose("");
             }}
           >
             从原问题重新聊
@@ -258,17 +271,6 @@ export function Discussion({
           <p className={ui.hint}>
             这次从原问题开始。之前的回复保留在下方记录中，不会随问题发送。
           </p>
-        )}
-        {memory && (
-          <label className={ui.thought}>
-            <input
-              type="checkbox"
-              checked={remember}
-              disabled={!!working}
-              onChange={(e) => setRemember(e.target.checked)}
-            />{" "}
-            带上记忆 · {memory.body}
-          </label>
         )}
         {model.enabled ? (
           <>
@@ -287,18 +289,80 @@ export function Discussion({
               }
               onChange={(e) => edit(e.target.value)}
             />
+            {!!memories.length && (
+              <details className={ui.preview}>
+                <summary>
+                  {memory
+                    ? "带上记忆 · " + memory.body.slice(0, 36)
+                    : memories[0].score
+                      ? "有相关记忆 · 选择带上"
+                      : "选择一条记忆"}
+                </summary>
+                {memories.map(({ note: n }) => (
+                  <label key={n.id} className={ui.attachment}>
+                    <input
+                      type="checkbox"
+                      checked={chosen === n.id}
+                      disabled={!!working}
+                      onChange={(e) => choose(e.target.checked ? n.id : "")}
+                    />
+                    <span>{n.body.slice(0, 600)}</span>
+                  </label>
+                ))}
+              </details>
+            )}
+            <label className={ui.attachment}>
+              <input
+                type="checkbox"
+                checked={book}
+                disabled={!!working}
+                onChange={(e) => {
+                  allow(e.target.checked);
+                  if (e.target.checked) setTools(true);
+                }}
+              />
+              <span>本次查我的书房{growth?.enabled ? "和成长目标" : ""}</span>
+            </label>
+            {book && (
+              <small>
+                可按需发送私密笔记、记忆、藏书、阅读、推演和复盘
+                {goal ? "，含目标、行动与回顾" : ""}。发送后自动关闭。
+              </small>
+            )}
             <details className={ui.preview}>
               <summary>
-                核对发给 {new URL(model.baseUrl).host} 的内容（材料最多 8000
-                字）
+                核对发给 {new URL(model.baseUrl).host} 的内容 ·{" "}
+                {thread.length ? "前文 " + thread.length + " 轮 · " : ""}
+                {tools ? "可用工具" : "仅对话"}
               </summary>
+              <label className={ui.attachment}>
+                <input
+                  type="checkbox"
+                  checked={tools}
+                  disabled={!!working}
+                  onChange={(e) => {
+                    setTools(e.target.checked);
+                    if (!e.target.checked) allow(false);
+                  }}
+                />
+                <span>
+                  允许查内置资料、核算、拟记忆和跟进（最多 5
+                  次模型请求，不联网搜索）。模型不支持工具时可关闭。
+                </span>
+              </label>
               <p>
                 {[
+                  goal && "成长目标：" + goal.goal,
+                  goal?.today && "今日行动：" + goal.today.action,
                   "本次提问：" + input.q,
                   "主题：" + input.topic,
                   input.material,
-                  last && "上轮提问：" + last.question,
-                  last && "上轮回复：" + last.answer.slice(0, 4000),
+                  ...thread.map(
+                    (t) =>
+                      "前文提问：" +
+                      t.question +
+                      (t.answer ? "\n回复：" + t.answer : ""),
+                  ),
                 ]
                   .filter(Boolean)
                   .join("\n\n")}
@@ -322,22 +386,6 @@ export function Discussion({
                       : "发送我的问题"}
                 </button>
               )}
-              {last && candidate === undefined && (
-                <button
-                  className={ui.secondary}
-                  onClick={() => {
-                    change(
-                      last.answer
-                        .match(/建议记住[：:]([^\n]+)/)?.[1]
-                        ?.trim()
-                        .slice(0, 600) ?? "",
-                    );
-                    tell("");
-                  }}
-                >
-                  让小橘记住
-                </button>
-              )}
             </div>
           </>
         ) : (
@@ -346,40 +394,12 @@ export function Discussion({
             后可从「我的思考」回来讨论。
           </p>
         )}
-        {candidate !== undefined && (
-          <div className={ui.recall}>
-            <label>
-              确认要长期记住的内容
-              <textarea
-                className={ui.reply}
-                maxLength={600}
-                value={candidate}
-                disabled={saving}
-                placeholder="例如，我喜欢先看反例，再下判断。"
-                onChange={(e) => change(e.target.value)}
-              />
-            </label>
-            <small>私密保存，相关讨论时可带上这条记忆。</small>
-            <div className={ui.row}>
-              <button
-                className={ui.primary}
-                disabled={saving || !!working || !candidate.trim()}
-                onClick={store}
-              >
-                确认记住
-              </button>
-              <button
-                className={ui.secondary}
-                disabled={saving}
-                onClick={() => change(undefined)}
-              >
-                取消
-              </button>
-            </div>
-          </div>
-        )}
-        <p role="status">{notice || status}</p>
-        <small>讨论仅自己可见。追问时带上这条思考的上一轮问答。</small>
+        {working && !!steps.length && <Steps items={steps} />}
+        <p role="status">{notice}</p>
+        <small>
+          讨论仅自己可见。材料最多 8000 字，另附同一对话最近 6 轮问答和更早 10
+          次提问的摘录。
+        </small>
       </div>
       {history.length > 0 && (
         <details

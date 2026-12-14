@@ -505,3 +505,19 @@ test("同一天稍后重新打开仍能查到新文，四小时内复用检查�
     db.close();
   }
 });
+
+test("确认的能力练习在近期笔记之外也能参与选读", () => {
+  const notes = Array.from({ length: 17 }, (_, i) => ({
+    ...note,
+    id: String(i),
+    body: "松林小径",
+    kind: "随想",
+  }));
+  notes.push({
+    ...note,
+    kind: "随想",
+    source: "小橘记忆",
+    body: "【能力练习】判断酒店收益",
+  });
+  assert.match(pick({ ...initial, notes })[0].reason, /能力练习/);
+});
