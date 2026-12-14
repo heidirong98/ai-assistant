@@ -15,6 +15,7 @@ export function isStudyRecord(note: Note) {
 
 export function studyQuestion(note: Note) {
   if (
+    note.study ||
     isStudyRecord(note) ||
     note.checkOn ||
     note.signal ||
@@ -28,9 +29,3 @@ export function studyQuestion(note: Note) {
     .join("\n");
   if (learningIntent.test(text) || note.kind === "问题") return text;
 }
-
-export const tutorPrompt = [
-  "你是知行的私人老师。先用中文直接回答用户当前的问题，用一个贴近问题的具体例子讲清原因。根据用户的理解程度调整深度。",
-  "如果用户是在分享笔记，先回应具体内容。如果是在复述理解，指出准确之处并解释误区。如果想休息，允许停下。不要硬套验证、反例、结果选择或打卡。",
-  "结尾最多留一个与原问题直接相关的可选探索方向。没有联网能力，不确定就说明，不编造经历。上轮问答只用于理解语境。使用简洁纯文本。",
-].join("\n");

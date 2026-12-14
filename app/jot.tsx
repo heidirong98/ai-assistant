@@ -92,6 +92,7 @@ export function Jot({
   reading = false,
   lesson = false,
   initialKind,
+  learn,
 }: ReturnType<ReturnType<typeof useJots>> & {
   source: string;
   notes: Note[];
@@ -100,11 +101,13 @@ export function Jot({
   reading?: boolean;
   lesson?: boolean;
   initialKind?: string;
+  learn?: (n: Note) => void;
 }) {
   const title = reading ? "随文思考" : lesson ? "研习笔记" : "随手记";
   const kind = draft.kind ?? initialKind ?? (lesson ? "复盘" : undefined);
   const lock = useRef(false);
   const [busy, wait] = useState(false);
+  const [saved, receipt] = useState<Note>();
   const [status, report] = useState("");
   const [open, expand] = useState(!!draft.body);
   async function store() {
@@ -113,7 +116,7 @@ export function Jot({
     wait(true);
     const time = Date.now();
     try {
-      const ok = await submit({
+      const newNote: Note = {
         id: crypto.randomUUID(),
         kind: kind || guessKind(draft.body),
         body: draft.body.trim(),
@@ -121,8 +124,10 @@ export function Jot({
         time,
         createdAt: time,
         public: false,
-      });
+      };
+      const ok = await submit(newNote);
       if (ok) {
+        receipt(newNote);
         set({ body: "" });
         report(
           ok === "queued"
@@ -188,6 +193,7 @@ export function Jot({
         }}
         onChange={(e) => {
           report("");
+          receipt(undefined);
           set({ ...draft, body: e.target.value });
         }}
         onKeyDown={(e) => {
@@ -227,6 +233,11 @@ export function Jot({
         </>
       )}
       {status && <p role="status">{status}</p>}
+      {saved && learn && (
+        <button className="link" onClick={() => learn(saved)}>
+          就这条问小橘
+        </button>
+      )}
     </section>
   );
 }

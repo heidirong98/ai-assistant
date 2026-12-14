@@ -1,4 +1,5 @@
 "use client";
+import { checkpoints, reviewIndex } from "../lib/learning";
 import { Tutor } from "./tutor";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -426,6 +427,8 @@ export function Postcard({
   login,
 }: Props) {
   const { letter, ready, go, write, screen, answer } = box;
+  const latest =
+    ready && letter ? checkpoints(box.notes, letter.day)[0] : undefined;
   const status = box.queuedCorrection
     ? "纠正已暂存到本机，联网后同步"
     : box.queued
@@ -508,7 +511,8 @@ export function Postcard({
     !box.orphan &&
     screen !== "write" &&
     !asleep &&
-    (letter?.study || box.tutor.session)
+    letter &&
+    (letter.study || box.tutor.session)
   )
     return (
       <Tutor
@@ -516,6 +520,10 @@ export function Postcard({
         notes={box.notes}
         submit={box.submit}
         tutor={box.tutor}
+        pace={box.pace}
+        day={letter.day}
+        goal={growth.view?.enabled ? growth.view.goal : undefined}
+        latest={latest}
         initial={letter?.study}
       />
     );
@@ -730,6 +738,30 @@ export function Postcard({
         !box.orphan &&
         screen !== "write" && (
           <div className={ui.bottom}>
+            {latest && (
+              <button
+                className={ui.resume}
+                onClick={() => box.tutor.open(latest, letter.day)}
+              >
+                {reviewIndex(latest.study, letter.day) >= 0
+                  ? "今天复习"
+                  : "接着上次"}{" "}
+                · {latest.study.topic.slice(0, 36)}
+              </button>
+            )}
+            {letter.kind === "note" && (
+              <button
+                onClick={() =>
+                  box.tutor.set({
+                    text: [letter.title, letter.context]
+                      .filter(Boolean)
+                      .join("\n"),
+                  })
+                }
+              >
+                就这条问
+              </button>
+            )}
             {screen === "cover" && (
               <button onClick={() => write()}>
                 <Feather size={16} />

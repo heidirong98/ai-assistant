@@ -1,4 +1,5 @@
-import { tutorPrompt } from "../../../lib/study";
+import { actions } from "../../../lib/learning";
+import { tutorPrompt, parseLesson } from "../../../lib/tutor-prompt";
 import { modelStore, complete, modelFailure } from "../../../lib/model";
 import { privateApi } from "../../../lib/server";
 import { store } from "../../../lib/store";
@@ -15,6 +16,7 @@ export async function POST(r: Request) {
     modelVersion,
     growthRev,
     lens = "auto",
+    action = "ask",
   } = (await r.json().catch(() => null)) ?? {};
   if (
     typeof q !== "string" ||
@@ -30,6 +32,7 @@ export async function POST(r: Request) {
     return new Response(null, { status: 400 });
   if (lens === "study") {
     if (
+      !actions.includes(action) ||
       !modelVersion ||
       typeof modelVersion !== "string" ||
       growthRev !== undefined ||
@@ -39,19 +42,20 @@ export async function POST(r: Request) {
     try {
       const connection = modelStore().active(modelVersion);
       if (!connection) return new Response(null, { status: 409 });
-      const answer = await complete(connection, [
-        { role: "system", content: tutorPrompt },
-        {
-          role: "user",
-          content: material
-            ? "上轮问答：\n" + material + "\n本次问题：\n" + q
-            : q,
-        },
+      const raw = await complete(connection, [
+        { role: "system", content: tutorPrompt(action) },
+        { role: "user", content: JSON.stringify({ action, material, q }) },
       ]);
-      return Response.json(
-        { answer },
-        { headers: { "Cache-Control": "private, no-store" } },
-      );
+      try {
+        return Response.json(parseLesson(raw, action), {
+          headers: { "Cache-Control": "private, no-store" },
+        });
+      } catch {
+        return Response.json(
+          { error: "讲解格式不完整，请重试。进度未改变。" },
+          { status: 502 },
+        );
+      }
     } catch (e) {
       return modelFailure(e);
     }

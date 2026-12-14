@@ -99,6 +99,7 @@ function eligible(n: Note) {
   return (
     !n.public &&
     !n.checkOn &&
+    !n.study &&
     n.kind !== "复盘" &&
     !!n.body.trim() &&
     (!!n.signal ||

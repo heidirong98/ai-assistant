@@ -1,3 +1,4 @@
+import { validPlan as validStudy, type Plan as StudyPlan } from "./learning";
 import { validPlan, type Plan } from "./daily";
 import { defaultBio, defaultThemes } from "./content";
 import { signals, validDay } from "./reflections.mjs";
@@ -6,6 +7,7 @@ import { safeWebUrl, validRun, type AgentRun } from "./followups";
 export const SETTLE_MS = 12 * 60 * 60 * 1000;
 
 export type Note = {
+  study?: StudyPlan;
   id: string;
   kind: string;
   body: string;
@@ -194,6 +196,8 @@ export function valid(v: unknown): v is State {
       (n) =>
         n &&
         str(n.id) &&
+        (n.study === undefined ||
+          (n.kind === "随想" && !n.public && validStudy(n.study))) &&
         str(n.body, 12000) &&
         str(n.source) &&
         optStr(n.followUpId) &&

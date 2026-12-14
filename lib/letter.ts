@@ -183,7 +183,7 @@ function fromNote(note: Note, day: string): Letter {
     !agent &&
     /会上|会议|开会|散会|例会|会前/.test(words) &&
     /分工|负责人|谁来做|谁负责/.test(words);
-  const study = !handoff ? studyQuestion(note) : undefined;
+  const study = studyQuestion(note);
   if (study)
     return {
       id: note.id,

@@ -447,6 +447,21 @@ try {
   assert.equal(calls.length, 1, "save must not send a second probe");
   await request("model", post(verified), 409);
   await chat(initial.version, 409);
+  const studyRequest = {
+    lens: "study",
+    q: "解释原理",
+    topic: "",
+    pace: 1,
+    material: "自选笔记",
+    modelVersion: saved.version,
+  };
+  await request(
+    "chat",
+    post({ ...studyRequest, modelVersion: initial.version }),
+    409,
+  );
+  await request("chat", post({ ...studyRequest, growthRev: 1 }), 400);
+  await request("chat", post({ ...studyRequest, action: "fake" }), 400);
   await request(
     "model",
     post({

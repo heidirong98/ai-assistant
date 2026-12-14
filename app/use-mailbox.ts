@@ -1,4 +1,4 @@
-import { useTutor } from "./tutor";
+import { useTutor } from "./use-tutor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GrowthDay } from "../lib/growth-prompt";
 import type { Note } from "../lib/state";
@@ -16,6 +16,7 @@ type Progress = {
 type Options = {
   notes: Note[];
   now: Date | null;
+  pace: number;
   entry?: GrowthDay;
   pending?: Pick<Note, "kind" | "followUpId" | "body" | "id">[];
   ready: boolean;
@@ -25,6 +26,7 @@ type Options = {
 export function useMailbox({
   notes,
   now,
+  pace,
   entry,
   pending,
   ready,
@@ -159,6 +161,7 @@ export function useMailbox({
     }
   }
   return {
+    pace,
     notes,
     submit,
     tutor,

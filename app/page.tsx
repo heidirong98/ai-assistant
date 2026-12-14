@@ -276,6 +276,7 @@ function Study({ username }: { username: string }) {
     );
   }
   const box = useMailbox({
+    pace: s.pace,
     ready: true,
     notes: s.notes,
     now,
@@ -525,6 +526,11 @@ function Study({ username }: { username: string }) {
     if (!s.read.includes(a.title)) void save({ read: [...s.read, a.title] });
   }
 
+  function studyFromNote(n: Note) {
+    if (!box.tutor.open(n, box.letter?.day)) return;
+    if (box.screen === "rest") box.go("cover");
+    go(0);
+  }
   function record(src = "", n?: Note, initialKind = "问题", body = "") {
     const item = n || {
       id: "",
@@ -548,7 +554,7 @@ function Study({ username }: { username: string }) {
     setDraft(item);
     setOverrideSettle(!!item.public);
     setShowChain(
-      ["问题", "观点", "复盘"].includes(item.kind) ||
+      ["观点", "复盘"].includes(item.kind) ||
         !!(item.hypothesis || item.outcome || item.takeaway),
     );
     open("note");
@@ -603,6 +609,7 @@ function Study({ username }: { username: string }) {
       kind: draft.kind,
       body: draft.body.trim(),
       source: draft.source,
+      study: !wantPublic && draft.kind === "随想" ? prev?.study : undefined,
       followUpId: prev?.followUpId ?? draft.followUpId,
       checkOn: prev?.checkOn,
       signal: prev?.signal,
@@ -971,11 +978,12 @@ function Study({ username }: { username: string }) {
   }
   function noteStage(n: Note) {
     if (n.public) return "已公开于前庭";
+    if (n.study) return "学习进度";
     if (n.takeaway?.trim()) return "已凝练定见";
     if (n.outcome?.trim() || reviews.has(n.id)) return "已复盘";
     if (n.checkOn) return n.checkOn + " 回看";
     if (n.hypothesis?.trim()) return "待验证假设";
-    if (n.kind === "问题") return "待提出验证思路";
+    if (n.kind === "问题") return "可以问小橘";
     return "";
   }
 
@@ -1410,6 +1418,7 @@ function Study({ username }: { username: string }) {
                 <div className="stack">
                   <Jot
                     {...jot("desk")}
+                    learn={studyFromNote}
                     source="书桌快记"
                     notes={s.notes}
                     submit={privateNote}
@@ -1995,6 +2004,13 @@ function Study({ username }: { username: string }) {
                 setDraft({ ...draft, kind });
                 if (["问题", "观点", "复盘"].includes(kind)) setShowChain(true);
               })}
+              {draft.id &&
+                !draft.public &&
+                JSON.stringify(draft) === JSON.stringify(baseline.current) && (
+                  <button className="link" onClick={() => studyFromNote(draft)}>
+                    {draft.study ? "继续学习" : "就这条问小橘"}
+                  </button>
+                )}
               {draft.source && <small>关联出处 · {draft.source}</small>}
               {draft.id && reviews.has(draft.id) && (
                 <p className="daily-guide">
@@ -2059,7 +2075,7 @@ function Study({ username }: { username: string }) {
                 maxLength={12000}
                 placeholder={
                   draft.kind === "问题"
-                    ? "把发现的真问题写具体：现象是什么？常规解释哪里站不住脚？"
+                    ? "想弄懂什么？写下问题，或描述一个困惑…"
                     : "写下你的核心观察与论证（Ctrl/⌘ + Enter 快速存入内院）…"
                 }
                 value={draft.body}

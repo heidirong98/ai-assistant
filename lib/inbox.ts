@@ -21,7 +21,13 @@ export function openInbox(db: DatabaseSync) {
           ? "Mac · 自选摘要"
           : note.source;
       const fingerprint = digest(
-        JSON.stringify([note.body, note.kind, source, note.followUpId]),
+        JSON.stringify([
+          note.body,
+          note.kind,
+          source,
+          note.followUpId,
+          ...(note.study ? [note.study] : []),
+        ]),
       );
       const added = db
         .prepare(

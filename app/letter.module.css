@@ -846,3 +846,135 @@ button.panorama:focus-visible {
     padding-inline: 12px;
   }
 }
+
+.path {
+  margin: 18px 0 12px;
+  padding: 12px 16px 4px;
+  border-radius: 14px;
+  background: var(--pale);
+  font-size: 15px;
+}
+.path .courseAction,
+.letter .resume {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--pine);
+}
+.courseAction svg {
+  flex-shrink: 0;
+}
+.path ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.path li {
+  border-top: 1px solid var(--rule);
+  padding: 10px 0;
+}
+.path li span,
+.path li small,
+.evidence strong {
+  display: block;
+}
+.path li button {
+  min-height: 44px;
+  padding: 6px 14px 6px 0;
+  color: var(--pine);
+}
+.path li[aria-current] strong {
+  color: var(--pine);
+}
+.path .evidence {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+.evidence span {
+  font-size: 14px;
+  color: var(--quiet);
+  display: block;
+}
+.tutor summary {
+  display: list-item;
+  padding-block: 9px;
+  text-decoration: none;
+  font-weight: 500;
+}
+.tutor fieldset {
+  margin: 0 0 12px;
+  padding: 0 12px 12px;
+  min-width: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.tutor .preferences label {
+  margin-top: 10px;
+}
+.tutor .preferences :is(input, select) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-size: 16px;
+  color: var(--ink-deep);
+}
+.tutor .preview .explanation {
+  font-size: 14px;
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px 12px;
+  background: var(--pale);
+  border-radius: 12px;
+}
+.tutor [role="status"] {
+  white-space: pre-line;
+}
+.tutor .attach {
+  font-size: 14px;
+  text-decoration: none;
+}
+@container (max-width:340px) {
+  .path {
+    padding: 8px 12px 4px;
+  }
+}
+.tutor .keep {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.keep button {
+  color: var(--pine);
+  font-size: 15px;
+  font-weight: 550;
+  min-height: 44px;
+}
+.keep small {
+  flex: 1 1 16em;
+  white-space: pre-line;
+}
+
+@container (max-width: 340px) {
+  .tutor h2 + label {
+    margin-top: 6px;
+  }
+  .tutor .buttons {
+    margin-top: 4px;
+  }
+  .tutor .preferences summary {
+    font-size: 14px;
+  }
+}

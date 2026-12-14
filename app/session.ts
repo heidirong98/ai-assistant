@@ -99,7 +99,8 @@ export function useSession() {
       last.body === note.body &&
       last.source === note.source &&
       last.kind === note.kind &&
-      last.followUpId === note.followUpId
+      last.followUpId === note.followUpId &&
+      JSON.stringify(last.study) === JSON.stringify(note.study)
     )
       note = last;
     retry.current = note;

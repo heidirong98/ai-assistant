@@ -18,13 +18,109 @@ if (shots) mkdirSync(shots, { recursive: true });
 let calls = 0;
 const assignment = "散会前，请接手的人说一下第一版什么时候可以一起看。";
 const updated = "原来双方都在等，下一步要明确谁先动笔。";
+const rooms = "房间卖得更多，收入怎么少了？";
+const topicB = "上台时一紧张，脑子里就一片空白";
+const teaching = [];
+const planSteps = [
+  { title: "量价关系", aim: "用房量和房价算出总收入" },
+  { title: "保本房量", aim: "算出降价后至少要卖多少间" },
+  { title: "渠道成本", aim: "把佣金和变动成本计入利润" },
+];
+function lessonReply({ action, q, material }) {
+  if (q === topicB)
+    return {
+      answer: "先把开场缩成一句熟悉的话。",
+      path: [
+        { title: "准备开场", aim: "不看稿说出第一句" },
+        { title: "找回线索", aim: "卡顿后用关键词接上" },
+      ],
+      quiz: "试着说出第一句。",
+    };
+  if (q === "我今天只想安静坐会儿")
+    return { answer: "好，我们就安静坐一会儿。", pause: true, path: [] };
+  if (q === "什么是贝叶斯定理？")
+    return {
+      answer: "贝叶斯定理用新的证据更新原来的判断。",
+      path: [
+        { title: "先验概率", aim: "给出一个起点" },
+        { title: "更新判断", aim: "结合新证据修正概率" },
+      ],
+      quiz: "举一个先验的例子。",
+    };
+  if (action === "grade") {
+    if (q === "先看房量")
+      return {
+        answer: "只看间数漏掉了每间价格。",
+        quiz: "10 间每间 300 元，收入多少？",
+        assessment: { grade: "retry", evidence: "你只提到了房量，还缺价格。" },
+      };
+    if (q === "不能只看房量，还要看价格")
+      return {
+        answer: "两个因素都找到了，再算一下乘积。",
+        quiz: "80 间每间 400 元，收入是多少？",
+        assessment: {
+          grade: "partial",
+          evidence: "你提到了价格，还没算出收入。",
+        },
+      };
+    if (q === "80 乘 400 是 32000 元")
+      return {
+        answer: "计算正确。现在能判断销量增长能否抵消降价了。",
+        quiz: "120 间，每间 280 元，收入会超过 32000 元吗？",
+        assessment: {
+          grade: "applied",
+          evidence: "你用 80 乘 400 算出了 32000 元。",
+        },
+      };
+  }
+  if (action === "simplify")
+    return {
+      answer: "把每间房想成一个装着房费的信封。",
+      quiz: "一共 10 个信封，每个 300 元，共有多少？",
+    };
+  if (action === "teach" && material.includes("本步：保本房量"))
+    return {
+      answer: "把目标收入除以新房价，再向上取整。",
+      quiz: "卖 320 元一间，要卖多少间才能收到 32000 元？",
+    };
+  if (action === "follow")
+    return {
+      answer: "收入等于实际卖出的间数乘以平均房价。",
+      quiz: "如果卖 90 间，每间 350 元，收入是多少？",
+    };
+  if (
+    q === rooms &&
+    material.includes("已在使用") &&
+    material.includes("做渠道预算")
+  )
+    return {
+      answer: "看收入变化时，把渠道占比和佣金也放进来。",
+      path: [
+        { title: "渠道净收入", aim: "算出佣金后的净额" },
+        { title: "边际利润", aim: "估算增量利润" },
+      ],
+      quiz: "两个渠道佣金不同时，如何核对实际收益？",
+    };
+  if (q === rooms)
+    return {
+      answer:
+        "降价的幅度超过了销量增长带来的收益。原来 80 间每间 400 元，共 32000 元。现在 90 间每间 350 元，共 31500 元，多卖 10 间仍少收 500 元。",
+      path: planSteps,
+      quiz: "卖出更多房间，为什么不一定多赚钱？",
+    };
+  return { answer: "没有对应的测试数据。" };
+}
+
 const provider = createServer(async (req, res) => {
   let json = "";
   for await (const chunk of req) json += chunk;
   const { messages } = JSON.parse(json);
   let content = "模型连接正常";
-  if (messages[0].content.includes("私人老师"))
-    content = "先按相关程度分配权重，再汇总信息。";
+  if (messages[0].content.includes("私人老师")) {
+    const input = JSON.parse(messages[1].content);
+    teaching.push(input);
+    content = JSON.stringify(lessonReply(input));
+  }
   if (messages[0].content.includes("长期成长教练")) {
     const data = JSON.parse(messages[1].content);
     calls++;
@@ -190,24 +286,22 @@ try {
   ]);
   await mobile.setViewportSize({ width: 320, height: 568 });
   await mobile.reload();
-  await visible(heading(mobile, topic));
+  assert.equal(
+    await letter(mobile)
+      .getByRole("textbox", { name: "问题或笔记" })
+      .inputValue(),
+    topic,
+  );
   await visible(letter(mobile).getByText(/未接入模型/));
   assert.doesNotMatch(
     await letter(mobile).innerText(),
     /亲眼观察|试过之后|寄出回信/,
   );
   await shot(mobile, "study-phone", true);
-  const step = button(letter(mobile), "看看 Q、K、V 怎么算");
-  const rect = await step.boundingBox();
-  assert.ok(
-    rect.y + rect.height <=
-      (await mobile.getByRole("navigation").boundingBox()).y,
-  );
-  await step.click();
+  await button(letter(mobile), "读《Transformer 入门》").click();
   await visible(letter(mobile).getByText(/softmax/));
-  await button(letter(mobile), "考考我").click();
-  await letter(mobile).getByText("对照思路").click();
-  await visible(letter(mobile).getByText(/提示电脑设备/));
+  await letter(mobile).getByText("用自己的话试一试").click();
+  await visible(letter(mobile).getByText(/哪些线索能改变/));
   await button(letter(mobile), "保存这段问答").click();
   await visible(letter(mobile).getByText("已存入私密思考"));
   assert.equal((await state()).notes[0].kind, "随想");
@@ -647,46 +741,194 @@ try {
   await classroom.goto("/");
   const lesson = letter(classroom);
   await button(lesson, "我想提问").click();
-  const lessonInput = lesson.getByRole("textbox");
-  await lessonInput.fill(topic);
-  await button(lesson, "读 Transformer 入门").click();
-  await visible(lesson.getByText(/mock-model/));
-  await shot(classroom, "study-desk");
-  const follow = "具体怎么算？";
-  await lessonInput.fill(follow);
+  const lessonInput = lesson.getByRole("textbox", { name: "问题或笔记" });
+  await lessonInput.fill(rooms);
+  await lesson.getByText(/学习目标与基础/).click();
+  await lesson.getByLabel("我学它是为了").fill("给非财务同事讲清收入变化");
+  await lesson.getByLabel("我的基础").selectOption("懂一点");
+  await lesson.getByLabel("这次可用时间").selectOption("10");
+  await lesson.getByText(/学习目标与基础/).click();
+  await lesson.getByText(/核对随问题/).click();
+  await visible(lesson.getByText(/本次目标：给非财务/));
+  assert.equal(teaching.length, 0);
+  await lesson.getByText(/核对随问题/).click();
+  await shot(classroom, "before-1440");
+  await button(lesson, "请小橘讲解").click();
+  await visible(lesson.getByText(/仍少收 500 元/).filter({ visible: true }));
+  assert.equal(teaching[0].q, rooms);
+  assert.match(teaching[0].material, /懂一点.*10 分钟/);
+  assert.match(teaching[0].material, /非财务/);
+  assert.doesNotMatch(teaching[0].material, /会议|复盘|入职|价格问题|草稿/);
+  await shot(classroom, "answer-1440");
+  await lesson.getByText(/我的学习路径/).click();
+  await visible(lesson.getByText("3. 渠道成本", { exact: true }));
+  await shot(classroom, "study-path", true);
+  await lesson.getByText(/我的学习路径/).click();
+  const follow = lesson.getByRole("textbox", { name: /继续追问/ });
+  await follow.fill("具体怎么算？");
   await classroom.route(
     "**/api/chat",
-    (route) => route.fulfill({ status: 503 }),
+    (route) => route.fulfill({ status: 503, body: "{}" }),
     { times: 1 },
   );
   await button(lesson, "发送追问").click();
-  await visible(lesson.getByText(/还没收到回答/));
-  assert.equal(await lessonInput.inputValue(), follow);
-  const sent = classroom.waitForRequest("**/api/chat");
+  await visible(lesson.getByText(/原文已保留/));
+  assert.equal(await follow.inputValue(), "具体怎么算？");
   await button(lesson, "发送追问").click();
-  const payload = (await sent).postDataJSON();
-  assert.equal(payload.q, follow);
-  assert.match(payload.material, /苹果/);
-  assert.doesNotMatch(payload.material, /亲眼观察|会议|和下面有什么关系/);
-  await visible(lesson.getByText(/先按相关程度/));
-  await lessonInput.fill("再讲一遍");
-  await lesson.getByRole("button", { name: /移除/ }).click();
-  const single = classroom.waitForRequest("**/api/chat");
-  await button(lesson, "发送追问").click();
-  assert.equal((await single).postDataJSON().material, "");
-  await visible(heading(classroom, "再讲一遍"));
+  await visible(lesson.getByText(/收入等于实际/).filter({ visible: true }));
+  assert.match(teaching.at(-1).material, /31500/);
+  assert.equal(
+    (await state()).notes.some((n) => n.study),
+    false,
+  );
+  const answerQuiz = async (root, answer) => {
+    await root.getByRole("textbox", { name: "你的答案" }).fill(answer);
+    await button(root, "核对我的答案").click();
+    await visible(root.getByText(/小橘的判断/));
+  };
+  await button(lesson, "考考我 · 量价关系").click();
+  await answerQuiz(lesson, "先看房量");
+  assert.equal(teaching.at(-1).action, "grade");
+  assert.match(teaching.at(-1).material, /本次自测题：如果卖 90 间/);
+  await visible(button(lesson, "补一补基础 · 量价关系"));
+  await shot(classroom, "needs-help");
+  await button(lesson, "补一补基础 · 量价关系").click();
+  await button(lesson, "请小橘讲解").click();
+  await visible(lesson.getByText(/装着房费的信封/).filter({ visible: true }));
+  assert.equal(teaching.at(-1).action, "simplify");
+  assert.match(teaching.at(-1).material, /还缺价格/);
+  await button(lesson, "换道题再练 · 量价关系").click();
+  await answerQuiz(lesson, "不能只看房量，还要看价格");
+  await visible(button(lesson, "换道题再练 · 量价关系"));
+  await button(lesson, "保存学习进度").click();
+  await visible(lesson.getByText("已存入私密思考"));
+  const checkpoint = (await state()).notes[0];
+  assert.equal(checkpoint.study.steps[0].grade, "partial");
+  assert.equal(
+    checkpoint.study.steps[0].due,
+    new Date(
+      Date.parse(
+        new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }),
+      ) +
+        2 * 86400000,
+    )
+      .toISOString()
+      .slice(0, 10),
+  );
+  const studyPhone = await ctx.newPage();
+  await studyPhone.setViewportSize({ width: 320, height: 568 });
+  await studyPhone.goto("/app");
+  const small = letter(studyPhone);
+  await small.getByRole("button", { name: /接着上次/ }).click();
+  await visible(button(small, "换道题再练 · 量价关系"));
+  await shot(studyPhone, "progress-320", true);
+  await button(small, "换道题再练 · 量价关系").click();
+  await visible(heading(studyPhone, "80 间每间 400 元，收入是多少？"));
+  await answerQuiz(small, "80 乘 400 是 32000 元");
+  await visible(button(small, "接着学 · 保本房量"));
+  await shot(studyPhone, "passed-320", true);
+  await button(small, "保存学习进度").click();
+  await visible(small.getByText("已存入私密思考"));
+  const advanced = (await state()).notes[0];
+  assert.equal(advanced.study.steps[0].grade, "applied");
+  assert.equal(advanced.study.id, checkpoint.study.id);
+  assert.doesNotMatch(JSON.stringify(await api("public")), /非财务|量价关系/);
+  await button(small, "接着学 · 保本房量").click();
+  await button(small, "请小橘讲解").click();
+  await visible(small.getByText(/把目标收入除以/).filter({ visible: true }));
+  assert.match(teaching.at(-1).material, /80 乘 400/);
+  await shot(studyPhone, "next-320", true);
+  await studyPhone.close();
+  const reviewBrowser = await browser.newContext({
+    baseURL,
+    storageState: await ctx.storageState(),
+    timezoneId: "Asia/Shanghai",
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  const duePhone = await reviewBrowser.newPage();
+  await duePhone.clock.setFixedTime(
+    new Date(advanced.study.steps[0].due + "T01:00:00Z"),
+  );
+  await duePhone.setViewportSize({ width: 390, height: 844 });
+  await duePhone.goto("/app");
+  const callsBefore = teaching.length;
+  await letter(duePhone)
+    .getByRole("button", { name: /今天复习/ })
+    .click();
+  await visible(heading(duePhone, advanced.study.steps[0].quiz));
+  assert.equal(teaching.length, callsBefore);
+  await shot(duePhone, "due-390");
+  await reviewBrowser.close();
   await button(lesson, "换个问题").click();
-  const newTopic = "什么是贝叶斯定理？";
-  await lessonInput.fill(newTopic);
+  await lessonInput.fill("什么是贝叶斯定理？");
   await button(lesson, "请小橘讲解").focus();
-  const clean = classroom.waitForRequest("**/api/chat");
   await classroom.keyboard.press("Enter");
-  const fresh = (await clean).postDataJSON();
-  assert.equal(fresh.q, newTopic);
-  assert.equal(fresh.material, "");
-  assert.equal(fresh.growthRev, undefined);
-  await visible(heading(classroom, newTopic));
+  await visible(button(lesson, "考考我 · 先验概率"));
+  assert.doesNotMatch(teaching.at(-1).material, /量价|非财务|信封/);
+  await follow.fill("我今天只想安静坐会儿");
+  await button(lesson, "移除上轮问答和学习背景").click();
+  await button(lesson, "请小橘讲解").click();
+  await visible(lesson.getByText(/好，我们就安静/).filter({ visible: true }));
+  assert.doesNotMatch(teaching.at(-1).material, /贝叶斯|量价|非财务/);
+  assert.equal(await lesson.getByText(/我的学习路径/).count(), 0);
   await classroom.close();
+  const advancedClass = await ctx.newPage();
+  await advancedClass.setViewportSize({ width: 320, height: 568 });
+  await advancedClass.goto("/app");
+  const course = letter(advancedClass);
+  await button(course, "我想提问").click();
+  await course.getByRole("textbox", { name: "问题或笔记" }).fill(rooms);
+  await course.getByText(/学习目标与基础/).click();
+  await course.getByLabel("我学它是为了").fill("做渠道预算");
+  await course.getByLabel("我的基础").selectOption("已在使用");
+  await course.getByLabel("这次可用时间").selectOption("60");
+  await course.getByText(/学习目标与基础/).click();
+  await shot(advancedClass, "before-320");
+  const explainBox = await button(course, "请小橘讲解").boundingBox();
+  assert.ok(
+    explainBox.y + explainBox.height <=
+      (await advancedClass.getByRole("navigation").boundingBox()).y,
+    "窄屏首屏能看到完整提问按钮",
+  );
+  await button(course, "请小橘讲解").click();
+  await visible(button(course, "考考我 · 渠道净收入"));
+  assert.equal(teaching.at(-1).q, rooms);
+  assert.match(teaching.at(-1).material, /已在使用.*60 分钟/);
+  assert.doesNotMatch(teaching.at(-1).material, /非财务|量价关系/);
+  await shot(advancedClass, "answer-320");
+  await course.getByText(/我的学习路径/).click();
+  await visible(course.getByText("2. 边际利润", { exact: true }));
+  await shot(advancedClass, "budget-path", true);
+  await advancedClass.close();
+  const journalPage = await ctx.newPage();
+  await journalPage.setViewportSize({ width: 320, height: 568 });
+  await journalPage.goto("/app/capture");
+  await journalPage.getByRole("textbox", { name: "快记内容" }).fill(topicB);
+  await button(journalPage, "保存快记").click();
+  await button(journalPage, "就这条问小橘").click();
+  await button(letter(journalPage), "请小橘讲解").click();
+  await visible(button(letter(journalPage), "考考我 · 准备开场"));
+  assert.equal(teaching.at(-1).q, topicB);
+  await shot(journalPage, "new-topic-320", true);
+  await journalPage.route("**/api/mobile", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await button(letter(journalPage), "保存学习进度").click();
+  await visible(letter(journalPage).getByText("已暂存到本机，联网后同步"));
+  assert.equal(
+    (await state()).notes.some((n) => n.study?.topic === topicB),
+    false,
+  );
+  await journalPage.unroute("**/api/mobile");
+  await journalPage.reload();
+  await until(
+    async () =>
+      (await state()).notes.filter((n) => n.study?.topic === topicB).length ===
+      1,
+    "恢复网络后只写入一次学习进度",
+  );
+  await journalPage.close();
   await api("growth", {
     action: "enable",
     goal: "说清楚一起做事的分工",
@@ -904,7 +1146,9 @@ try {
   );
   await desktop.keyboard.press("Escape");
   assert.deepEqual(errors, []);
-  console.log("PASS: 今日来信、原地回信、跨端足迹、私密快记、带出处提问与返回");
+  console.log(
+    "PASS: 个性化路径、按作答复习、跨端续学、今日来信、原地回信、跨端足迹、私密快记、带出处提问与返回",
+  );
 } finally {
   if (provider.listening) {
     provider.close();

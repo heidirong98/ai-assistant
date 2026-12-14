@@ -202,7 +202,9 @@ function CapturePage({
   set,
   book,
   finish,
+  learn,
 }: {
+  learn: (note: Capture) => void;
   draft: typeof blank;
   set: (draft: typeof blank) => void;
   book: Book;
@@ -319,6 +321,9 @@ function CapturePage({
             </button>
           </div>
           {unfold && <p>{receipt.body}</p>}
+          <button className={css.link} onClick={() => learn(receipt)}>
+            就这条问小橘
+          </button>
         </div>
       )}
       {book.queue.length > 0 && (
@@ -417,6 +422,7 @@ export function Pocket() {
   const box = useMailbox({
     notes: s.notes,
     now: clock,
+    pace: s.pace,
     ready,
     entry: daily.view?.enabled ? daily.view.today : undefined,
     pending: book.queue,
@@ -490,6 +496,12 @@ export function Pocket() {
     if (path !== tabs[index][0])
       window.history.pushState(null, "", tabs[index][0]);
     window.scrollTo(0, 0);
+  }
+  function learn(note: Note) {
+    if (!box.tutor.open(note, box.letter?.day)) return;
+    if (box.screen === "rest") box.go("cover");
+    switchTo("来信");
+    go(0);
   }
   function record(kind: string) {
     if (!draft.body.trim()) set({ ...blank, kind });
@@ -960,6 +972,7 @@ export function Pocket() {
             )}
             {ready && tab === 2 && (
               <CapturePage
+                learn={learn}
                 book={book}
                 draft={draft}
                 set={set}
@@ -1009,6 +1022,7 @@ export function Pocket() {
                         <Entry
                           key={n.id}
                           note={n}
+                          learn={n.public ? undefined : () => learn(n)}
                           onThink={
                             focus.openIds.has(n.id)
                               ? () =>
@@ -1089,7 +1103,15 @@ export function Pocket() {
   );
 }
 
-function Entry({ note: n, onThink }: { note: Note; onThink?: () => void }) {
+function Entry({
+  note: n,
+  onThink,
+  learn,
+}: {
+  note: Note;
+  onThink?: () => void;
+  learn?: () => void;
+}) {
   return (
     <details className={css.entry}>
       <summary>
@@ -1103,6 +1125,11 @@ function Entry({ note: n, onThink }: { note: Note; onThink?: () => void }) {
       {n.outcome && <p>复盘 · {n.outcome}</p>}
       {n.takeaway && <p>定见 · {n.takeaway}</p>}
       {n.source && <small>来自 · {n.source}</small>}
+      {learn && (
+        <button className={css.link} onClick={learn}>
+          {n.study ? "继续学习" : "就这条问小橘"}
+        </button>
+      )}
       {onThink && (
         <div>
           <button className={css.link} onClick={onThink}>

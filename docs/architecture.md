@@ -33,6 +33,7 @@ flowchart TD
 | [app/courtyard.tsx](../app/courtyard.tsx)                              | 免登录公开前庭（个人名片、长期母题、已公开定见与诗文展读，零社交干扰）  |
 | [app/session.ts](../app/session.ts)                                    | 读取工作区、保存快照、处理并发冲突和错误提示                            |
 | [lib/content.ts](../lib/content.ts)                                    | 诗句、内置短读（含社会经济学与宋词）、学习路径、默认名片与领域          |
+| [app/tutor.tsx](../app/tutor.tsx)、[lib/tutor-prompt.ts](../lib/tutor-prompt.ts)、[lib/learning.ts](../lib/learning.ts) | 首页提问、学习路径生成与校验、按作答安排练习和复习日 |
 | [lib/guide.ts](../lib/guide.ts)                                        | 按问题与跨职能透镜分配角色（含跨职能参谋、经济与史学伴读、节奏拆解）    |
 | [lib/state.ts](../lib/state.ts)、[lib/store.ts](../lib/store.ts)       | 数据类型、公开前庭脱敏投影、12 小时沉淀判定、请求校验与 SQLite 版本检查 |
 | [app/model-settings.tsx](../app/model-settings.tsx)                    | 选择服务商、测试连接、保存或停用配置                                    |
@@ -63,7 +64,7 @@ flowchart TD
 | [PUT /api/state](../app/api/state/route.ts)   | 提交带 rev 的完整工作区，成功返回 204，版本加一                                                                                                                | 400 表示结构无效，409 表示版本落后，先保留草稿再刷新                                                                    |
 | [GET /api/model](../app/api/model/route.ts)   | 读取配置来源、地址、模型、启用状态、版本及密钥是否存在，不返回密钥                                                                                             | 文件无法解析时返回 invalid 并停用模型                                                                                   |
 | [POST /api/model](../app/api/model/route.ts)  | 必须提供同源 Origin、version 和 action。支持 test、save、disable、clear。测试与保存接收 baseUrl、model 和可选的 key。save 还需提供测试返回的 verification      | 400 表示配置或验证凭据无效，403 表示禁止修改，409 表示版本落后，500 表示读写失败，502 和 504 分别表示模型服务失败和超时 |
-| [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material、可选的 lens（`auto` 或 `triad`）和 modelVersion。附带有效 growthRev 时参考授权资料。返回 by、answer 和可选的 sources | 400 表示参数无效，409 表示模型或目标设置已变更，502 表示模型调用失败，504 表示超时 |
+| [POST /api/chat](../app/api/chat/route.ts) | 接受 q、pace、topic、material、lens 和 modelVersion。快速问答（`auto` 或 `triad`）可凭 growthRev 参考授权资料。`study` 只接收明确选择的上下文，拒绝 growthRev，按 action 返回讲解、路径、自测或作答反馈 | 400 表示参数无效，409 表示模型或目标设置已变更，502 表示模型调用失败，504 表示超时 |
 | [GET /api/assistant](../app/api/assistant/route.ts) | 登录后读取最近 5 条助手推演和无密钥的模型状态 | 未登录返回 401，禁止缓存 |
 | [POST /api/assistant](../app/api/assistant/route.ts) | `ask` 发起多步推演，`adopt` 需推演 ID 与明确确认，`probe` 仅测试当前模型读回工具结果 | 开始前返回 HTTP 错误，开始后用 NDJSON 返回 step、done 或 error。授权或输入变化时停止 |
 | [GET /api/growth](../app/api/growth/route.ts) | 登录后读取私密目标、授权状态、今日行动和最近 7 次记录。授权中另附本目标最近各 4 份周月回顾。`before=YYYY-MM-DD` 翻页，`today=1` 仅取当日，`today=1&recaps=1` 另取最近一周和一月的回顾。读取不调用模型 | 未登录返回 401，禁止缓存 |
