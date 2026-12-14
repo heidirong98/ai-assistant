@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { RichAnswer } from "../../rich-answer";
 import {
   ArrowRight,
   ChevronRight,
@@ -102,7 +103,7 @@ function AskModel({ item, close }: { item: Item; close: () => void }) {
         </button>
       </div>
       {answer ? (
-        <p>{answer}</p>
+        <RichAnswer text={answer} />
       ) : model?.enabled ? (
         <>
           <small>

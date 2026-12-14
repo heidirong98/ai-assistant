@@ -269,7 +269,6 @@
   color: var(--pine);
   font-weight: 550;
 }
-.exchange .answer,
 .task p,
 .proposal p {
   white-space: pre-wrap;
@@ -438,8 +437,11 @@
   color: #374d42;
   line-height: 1.8;
 }
-.recall {
+.response {
   scroll-margin-block-start: 76px;
+  margin-block: 22px 12px;
+}
+.recall {
   background: #f2f6ef;
   color: var(--ink);
   margin: 14px 0;

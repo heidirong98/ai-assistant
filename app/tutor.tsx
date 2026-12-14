@@ -17,6 +17,7 @@ import type { Note } from "../lib/state";
 import type { ModelInfo } from "../lib/model";
 import { privateFetch } from "./session";
 import { StudyPath } from "./study-path";
+import { RichAnswer } from "./rich-answer";
 import { loadTopic, type Session, type useTutor } from "./use-tutor";
 import ui from "./letter.module.css";
 
@@ -290,8 +291,7 @@ export function Tutor({
             {previous.map((item, i) => (
               <div key={i} className={ui.explanation}>
                 <strong>{item.question}</strong>
-                {"\n"}
-                {item.answer}
+                <RichAnswer text={item.answer} />
               </div>
             ))}
           </details>
@@ -299,7 +299,7 @@ export function Tutor({
         <h2 ref={heading} tabIndex={-1}>
           {activityTitle || turn?.question || "今天想弄懂什么？"}
         </h2>
-        {explained && <div className={ui.explanation}>{turn.answer}</div>}
+        {explained && <RichAnswer text={turn.answer} />}
         {explained && plan && !current.paused && (
           <StudyPath
             plan={plan}

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Message, Note } from "../lib/state";
 import type { AgentStep } from "../lib/followups";
 import ui from "./assistant.module.css";
+import { RichAnswer } from "./rich-answer";
 
 export type Source = NonNullable<Message["sources"]>[number];
 
@@ -62,7 +63,7 @@ function Exchange({
           </time>
         )}
       </div>
-      <p className={ui.answer}>{answer}</p>
+      <RichAnswer text={answer} />
       {!!sources?.length && (
         <div className={ui.sources}>
           {sources.map((s) => {

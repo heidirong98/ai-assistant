@@ -112,6 +112,28 @@ function lessonReply({ action, q, material }) {
 }
 
 const discussions = [];
+const structured = [
+  "测试回答，先选择合适的方法。**先弄清目标和限制，再选解题工具。**这一步决定了后面需要什么材料。比如给几家店排送货路线，得先看每家店的收货时间和路程。",
+  "**怎么选方法？**如果在意总路程，可以把路程作为优化目标。**最短路线也要满足送达时间。**路况变化时需要重新评估。",
+  "**如何检验结果？** 换一组没有见过的地址，检查每一项约束。再对照同样条件下的原方案，确认优化效果。",
+  "顺序是 **明确目标 → 选择方法 → 检验结果**。**只有满足约束，才可以比较两条路线。**",
+].join("\n\n");
+const comparison = [
+  "### 两个概念",
+  "| 概念 | 范围 | 例子 |",
+  "| --- | --- | --- |",
+  "| 总体 | 全部对象 | 全校学生 |",
+  "| 样本 | 部分对象 | 随机抽取的学生 |",
+  "",
+  "- 明确范围",
+  "- **检查偏差**",
+  "",
+  "> 抽取方法会影响估计。",
+  "",
+  "~~~txt",
+  "甲 → 乙 → 丙 " + "example".repeat(18),
+  "~~~",
+].join("\n");
 const provider = createServer(async (req, res) => {
   let json = "";
   for await (const chunk of req) json += chunk;
@@ -122,7 +144,13 @@ const provider = createServer(async (req, res) => {
     discussions.push(data);
     content = data.lastExchange
       ? "追问回复，先核对解题条件。"
-      : "测试回答，先选择合适的方法。";
+      : data.question.includes("算法")
+        ? structured
+        : data.question.includes("样本")
+          ? comparison
+          : data.question.includes("先验")
+            ? '一段普通文字。\n\n<img src="https://invalid.example/pixel">\n\n![插图](https://invalid.example/banner) [拒绝](javascript:void(0)) [参考](https://example.org/guide)'
+            : "先看看房间空置时还有哪些成本。";
   }
   if (messages[0].content.includes("私人老师")) {
     const input = JSON.parse(messages[1].content);
@@ -1011,7 +1039,39 @@ try {
     assert.match(discussions[0].reading.excerpt, /AlgoPilot/);
     assert.equal(discussions[0].lastExchange, undefined);
     const more = thread.getByRole("textbox", { name: "继续讨论" });
+    assert.doesNotMatch(await thread.innerText(), /\*\*/);
+    const points = thread.getByRole("group", { name: "要点" });
+    await visible(points.getByRole("heading", { name: "怎么选方法？" }));
+    assert.equal(await points.locator("section").count(), 2);
+    assert.equal(
+      await thread
+        .getByRole("list", { name: "步骤关系" })
+        .locator("li")
+        .count(),
+      3,
+    );
+    await shot(desk, "structured-full", true);
+    await button(thread, "只看重点").click();
+    assert.doesNotMatch(await thread.innerText(), /再对照同样条件/);
+    assert.match(await points.innerText(), /换一组没有见过的地址/);
+    await visible(
+      thread.getByText("只有满足约束，才可以比较两条路线。", { exact: true }),
+    );
+    await shot(desk, "structured-highlights", true);
+    await button(thread, "查看全文").click();
+    await visible(points.getByText(/再对照同样条件/));
+    await button(points, "追问这点 · 怎么选方法？").focus();
+    await desk.keyboard.press("Enter");
+    assert.equal(
+      await more.evaluate((node) => node === document.activeElement),
+      true,
+    );
+    assert.match(await more.inputValue(), /怎么选方法/);
     await more.fill("能举个例子吗？");
+    await button(points, "追问这点 · 如何检验结果？").click();
+    const presend = await more.inputValue();
+    assert.equal(presend, "关于「如何检验结果」，能举个例子吗？");
+    assert.equal(discussions.length, 1);
     await desk.route(
       "**/api/assistant",
       (r) => r.fulfill({ status: 503, json: { error: "连接失败，请重试。" } }),
@@ -1019,12 +1079,14 @@ try {
     );
     await button(thread, "发送追问").click();
     await visible(thread.getByText("连接失败，请重试。"));
-    assert.equal(await more.inputValue(), "能举个例子吗？");
+    assert.equal(await more.inputValue(), presend);
     await button(thread, "发送追问").click();
     await visible(thread.getByText(/追问回复/).first());
     assert.match(await thread.innerText(), /测试回答，先选择合适的方法/);
     await shot(desk, "discussion-followup", true);
     assert.equal(discussions[1].lastExchange.question, noteA.body);
+    assert.equal(discussions[1].question, presend);
+    assert.equal(discussions[1].lastExchange.answer, structured);
     await button(desk, "返回今日").click();
     await entry(noteB).click();
     await button(thread, "发送我的问题").click();
@@ -1032,9 +1094,18 @@ try {
     assert.equal(discussions[2].question, noteB.body);
     assert.equal(discussions[2].lastExchange, undefined);
     assert.doesNotMatch(JSON.stringify(discussions[2]), /AlgoPilot/);
+    assert.equal(await thread.locator("img,script,iframe").count(), 0);
+    assert.equal(await thread.locator("a").count(), 1);
+    assert.equal(
+      await thread.locator("a").getAttribute("href"),
+      "https://example.org/guide",
+    );
     await button(desk, "返回今日").click();
     await entry(noteA).click();
     await visible(thread.getByText(/追问回复/).first());
+    await thread.getByText("讨论记录 · 3 轮").click();
+    await visible(thread.getByRole("group", { name: "要点" }).nth(1));
+    await thread.getByText("讨论记录 · 3 轮").click();
     await button(thread, "从原问题重新聊").click();
     await visible(button(thread, "发送我的问题"));
     await button(desk, "返回今日").click();
@@ -1052,6 +1123,13 @@ try {
     await visible(button(phone, "发送追问"));
     assert.equal(discussions[3].question, sample);
     assert.equal(discussions[3].lastExchange, undefined);
+    await visible(heading(phone, "两个概念"));
+    const table = phone.getByRole("table");
+    await visible(table);
+    await visible(table.getByText("随机抽取的学生"));
+    assert.equal(await phone.locator("pre code").count(), 1);
+    await visible(phone.locator("blockquote").filter({ hasText: "抽取方法" }));
+    await visible(phone.locator("li strong").filter({ hasText: "检查偏差" }));
     await shot(phone, "discussion-phone");
     const history = phone.getByText("讨论记录 · 1 轮");
     await history.evaluate((node) => node.scrollIntoView({ block: "center" }));

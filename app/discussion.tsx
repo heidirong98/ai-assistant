@@ -1,4 +1,5 @@
 import { Fragment, useRef, useState } from "react";
+import { RichAnswer } from "./rich-answer";
 import type { Article } from "../lib/content";
 import type { Note, Message } from "../lib/state";
 import type { ModelInfo } from "../lib/model";
@@ -74,6 +75,9 @@ export function Discussion({
       )
     : undefined;
   const reply = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const lastPrefix = useRef("");
+  const [showHistory, setShowHistory] = useState(false);
   const [include, setInclude] = useState(true);
   const [remember, setRemember] = useState(false);
   const [candidate, change] = useState<string>();
@@ -95,6 +99,27 @@ export function Discussion({
     !["随身快记", "书桌快记", memorySource].includes(note.source);
   const waitingForSource = loading && !article && hasSource;
   const canSend = !waitingForSource && !saving && (!last || !!draft.trim());
+  function followPoint(title: string) {
+    const topic = title.replace(/[。？！?!：:]$/, "");
+    const prefix = "关于「" + topic + "」，";
+    const question = draft.startsWith(lastPrefix.current)
+      ? draft.slice(lastPrefix.current.length)
+      : draft;
+    const example = "能举个具体例子吗？";
+    const text = question.trim() ? question : example;
+    if ((prefix + text).length <= 2000) {
+      edit(prefix + text);
+      lastPrefix.current = prefix;
+    }
+    const input = field.current;
+    input?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      if (!input) return;
+      const start = text === example ? prefix.length : input.value.length;
+      input.setSelectionRange(start, input.value.length);
+      input.scrollIntoView({ block: "center" });
+    });
+  }
   async function send() {
     if (working || !model.enabled || !canSend) return;
     if (
@@ -107,6 +132,7 @@ export function Discussion({
       })
     ) {
       edit("");
+      lastPrefix.current = "";
       restart(false);
       change(undefined);
       tell("");
@@ -198,12 +224,19 @@ export function Discussion({
                   </div>
                 )}
                 <div
-                  className={ui.recall}
+                  className={ui.response}
                   ref={turn === last ? reply : undefined}
                   aria-live={turn === last ? "polite" : undefined}
                 >
-                  <small>小橘</small>
-                  <p className={ui.thought}>{turn.answer}</p>
+                  <RichAnswer
+                    discussion
+                    text={turn.answer}
+                    follow={
+                      turn === last && model.enabled && !working
+                        ? followPoint
+                        : undefined
+                    }
+                  />
                 </div>
               </Fragment>
             ),
@@ -240,6 +273,7 @@ export function Discussion({
         {model.enabled ? (
           <>
             <textarea
+              ref={field}
               className={ui.reply}
               aria-label={last ? "继续讨论" : "补充问题"}
               rows={2}
@@ -348,14 +382,20 @@ export function Discussion({
         <small>讨论仅自己可见。追问时带上这条思考的上一轮问答。</small>
       </div>
       {history.length > 0 && (
-        <details className={ui.card}>
+        <details
+          className={ui.card}
+          onToggle={(e) => setShowHistory(e.currentTarget.open)}
+        >
           <summary>讨论记录 · {history.length} 轮</summary>
-          {history.map((m) => (
-            <div key={m.agent!.id} className={ui.recall}>
-              <b>{m.question}</b>
-              <p className={ui.thought}>{m.answer}</p>
-            </div>
-          ))}
+          {showHistory &&
+            history.map((m) => (
+              <div key={m.agent!.id} className={ui.exchange}>
+                <div className={ui.question}>
+                  <b>{m.question}</b>
+                </div>
+                <RichAnswer text={m.answer} />
+              </div>
+            ))}
         </details>
       )}
     </section>
