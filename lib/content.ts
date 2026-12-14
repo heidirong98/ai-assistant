@@ -20,12 +20,23 @@ export const verses = [
 ];
 export type Article = {
   keywords?: string;
+  // A concrete question or contrast to show before the reader opens a piece.
+  angle?: string;
   origin?: {
     site: string;
     date: string;
     url: string;
     kind: "导读" | "摘要";
-    format?: "论文" | "图解";
+    format?:
+      | "论文"
+      | "图解"
+      | "案例"
+      | "原典"
+      | "随笔"
+      | "研究"
+      | "数据分析"
+      | "工程复盘";
+    selection?: "专栏筛选";
   };
   title: string;
   tag: string;
@@ -116,7 +127,7 @@ export const articles: Article[] = [
     img: 1,
     desc: "从激励错位与二阶效应，理解复杂系统的真实反馈。",
     body: [
-      "当一个团队只按“上线速度”考核时，需求确实会更快关单，但三个月后返工与线上故障往往翻倍。这不是执行力出了问题，而是参与者顺应了激励结构。",
+      "假设一个团队开始只按“上线速度”考核。需求更快关单，但有人把修补工作挪到了下一期。只看本期的上线数，你能分清提效和工作转移吗？",
       "社会经济学常把这种现象称作二阶效应：第一步是规则改变带来的直接反应，第二步则是人们看穿规则后做出的策略调整。只盯着眼前的节点催进度，往往会在看不见的地方制造更贵的摩擦。",
       "下次推动一项技术方案或业务改动前，先在纸上画两列：左列写“我希望对方怎么做”，右列写“在这个规则下，对方怎样做最省力、最安全”。当两列不一致时，先改机制，少催人。",
     ],

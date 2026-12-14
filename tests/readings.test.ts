@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { initial, type State } from "../lib/state";
 import { begin, updatePlan } from "../lib/learning";
-import { catalog, guides } from "../lib/reading-catalog";
+import { catalog, guides, companion } from "../lib/reading-catalog";
 import { parseFeed, sources } from "../lib/reading-feeds";
 import { pickReadings } from "../lib/reading-picks";
 import { readingStore } from "../lib/reading-store";
@@ -152,29 +152,38 @@ test("日期轮换、换组、已读和近期推荐去重，读完仍有明确�
     ),
   );
 });
+const summary =
+  "测试一组订单在两套系统里的差异，使用相同输入比较结果，展示改进前后的瓶颈。";
+const caseBody =
+  "<h2>三、线上对比实验</h2><p>压力测试中，和原方案相比，延迟从 100 毫秒降至 80 毫秒，降低 20%。反复测试仍有误差。</p>" +
+  "把同一批请求按流量分组，再逐项比较进程日志。".repeat(77);
 const xml = (
-  link = "https://www.ifanr.com/123?from=rss",
+  link = "https://tech.meituan.com/2026/12/14/example.html?from=rss",
   title = "阅读 &amp; 思考",
+  body = caseBody,
 ) =>
-  `<rss><channel><item><title>${title}</title><link><![CDATA[${link}]]></link><pubDate>Mon, 14 Dec 2026 01:00:00 GMT</pubDate><description><![CDATA[<p>正文</p><img src="a">]]></description></item></channel></rss>`;
+  `<rss xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><item><title>${title}</title><link><![CDATA[${link}]]></link><pubDate>Mon, 14 Dec 2026 01:00:00 GMT</pubDate><description><![CDATA[<p>${summary}</p><img src="a">]]></description><content:encoded><![CDATA[${body}]]></content:encoded></item></channel></rss>`;
 const now = Date.parse(day + "T12:00:00Z");
 test("只保留订阅站的文章地址、原始日期与纯文字，拒绝异常 XML、假域名和未来日期", () => {
   const parse = (value: string) => parseFeed(value, sources[0], now);
   const a = parse(xml())[0];
   assert.equal(a.title, "阅读 & 思考");
-  assert.equal(a.origin?.url, "https://www.ifanr.com/123");
+  assert.equal(
+    a.origin?.url,
+    "https://tech.meituan.com/2026/12/14/example.html",
+  );
   assert.equal(a.origin?.date, day);
-  assert.deepEqual(a.body, ["正文"]);
+  assert.deepEqual(a.body, [summary]);
   for (const url of [
-    "https://www.ifanr.com.fake/1",
-    "https://www.ifanr.com@fake/1",
+    "https://tech.meituan.com.fake/1",
+    "https://tech.meituan.com@fake/1",
     "javascript:alert(1)",
-    "https://www.ifanr.com/login",
+    "https://tech.meituan.com/login",
     "http://127.0.0.1/2",
   ]) {
     assert.equal(parse(xml(url)).length, 0);
   }
-  assert.equal(parse(xml().replace("2026", "2027")).length, 0);
+  assert.equal(parse(xml().replace("Dec 2026", "Dec 2027")).length, 0);
   assert.equal(parse(xml(undefined, "长".repeat(121))).length, 0);
   assert.throws(() => parse("<!DOCTYPE rss><rss/>"));
   assert.throws(() => parse("<rss>"));
@@ -235,6 +244,118 @@ test("按北京时间更新公开订阅，并发合并，断网保留缓存，�
     clock += 86400000;
     await store.feed(false);
     assert.ok(!store.has(a.title, state));
+  } finally {
+    db.close();
+  }
+});
+
+test("质量先于时效和匹配度。快讯、广告、无正文、无对照、无量化结果的材料都不能入选", () => {
+  const parse = (input: string) => parseFeed(input, sources[0], now);
+  for (const title of [
+    "Transformer 团队完成融资",
+    "重磅发布",
+    "人工智能大会",
+    "Transformer 论文精选",
+    "限时优惠",
+  ]) {
+    assert.deepEqual(parse(xml(undefined, title)), []);
+  }
+  for (const text of [
+    "",
+    "没有论证".repeat(800),
+    caseBody.replace(/20%/g, "一些"),
+    caseBody.replace(/对比|相比|原方案|从.{1,24}降至/g, "指标"),
+    caseBody + "本文为推广",
+  ])
+    assert.deepEqual(parse(xml(undefined, undefined, text)), []);
+  const [screened] = parse(xml().replace(/<pubDate>.*?<\/pubDate>/, ""));
+  assert.equal(screened.origin?.date, day);
+  assert.equal(screened.origin?.selection, "专栏筛选");
+  assert.match(screened.angle!, /对比实验/);
+  assert.ok(!JSON.stringify(screened).includes("逐项比较进程日志"));
+  const legacy = {
+    ...screened,
+    title: "Transformer 入门融资快讯",
+    origin: { ...screened.origin!, selection: undefined },
+  };
+  assert.equal(
+    catalog(initial, [legacy]).some((a) => a.title === legacy.title),
+    false,
+  );
+  assert.ok(
+    catalog({ ...initial, stars: [legacy.title] }, [legacy]).some(
+      (a) => a.title === legacy.title,
+    ),
+  );
+  assert.deepEqual(pickReadings([legacy], s, day, {}, [], [], 1, 3), []);
+  assert.equal(
+    pickReadings(
+      [screened, { ...screened, title: "另一篇文章" }, legacy],
+      s,
+      day,
+      {},
+      [],
+      [],
+      1,
+      3,
+    ).length,
+    1,
+  );
+  const last = pickReadings(
+    guides,
+    initial,
+    day,
+    {},
+    [],
+    guides.slice(1).map((a) => a.title),
+    1,
+    3,
+  );
+  assert.equal(last.length, 1, "不从看过的组里凑满三篇");
+});
+test("原文、对读和思考角度必须可追溯，专题不能只匹配泛词", () => {
+  for (const item of guides) {
+    assert.ok(
+      item.angle &&
+        item.desc &&
+        item.ask.endsWith("？") &&
+        item.angle !== item.ask,
+    );
+    assert.match(item.origin!.url, /^https:\/\//);
+    const other = companion(item);
+    if (other) assert.equal(companion(other), item);
+  }
+  assert.equal(new Set(guides.map((g) => g.angle)).size, guides.length);
+  assert.ok(
+    companion(guides.find((g) => g.title.includes("热力图"))!)?.title.includes(
+      "反方",
+    ),
+  );
+  assert.ok(
+    pickReadings(
+      catalog(initial, []),
+      initial,
+      day,
+      { question: "数据结构" },
+      [],
+      [],
+      1,
+      3,
+    ).every((p) => p.unrelated),
+  );
+});
+test("专栏正常但没有符合条件的新文不算更新失败", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const store = readingStore(
+      db,
+      () => initial,
+      () => now,
+      async () => [],
+    );
+    const result = await store.feed(false);
+    assert.equal(result.items.length, 0);
+    assert.ok(result.sources.every((s) => s.updated === day));
   } finally {
     db.close();
   }

@@ -5,6 +5,8 @@ import {
   FeedStatus,
   Original,
   ReaderSource,
+  CompareReading,
+  ReadingAngle,
   Reason,
   useReadings,
 } from "./readings";
@@ -714,7 +716,10 @@ function Study({ username }: { username: string }) {
             </span>
             <strong>{a.title}</strong>
             {pick ? (
-              <Reason pick={pick} shelf={readings} />
+              <>
+                <ReadingAngle article={a} />
+                <Reason pick={pick} shelf={readings} />
+              </>
             ) : (
               a.desc && <span className="desc">{a.desc}</span>
             )}
@@ -1983,6 +1988,7 @@ function Study({ username }: { username: string }) {
               {article.body.map((p, idx) => (
                 <p key={idx}>{p}</p>
               ))}
+              <CompareReading article={article} />
               <blockquote>{article.ask}</blockquote>
               <Jot
                 key={article.title}

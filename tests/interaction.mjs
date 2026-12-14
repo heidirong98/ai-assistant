@@ -314,9 +314,15 @@ try {
   );
   assert.equal(await sourceLink.getAttribute("rel"), "noopener noreferrer");
   await shot(mobile, "reading-320");
+  assert.match(
+    await related.innerText(),
+    /上下文怎样改变词义|模型怎么知道谁追谁/,
+  );
   const firstTitle = await related.locator("strong").innerText();
   await related.click();
   await visible(mobile.getByText("知行导读"));
+  await visible(mobile.getByRole("link", { name: /对照读/ }));
+  await shot(mobile, "paired-guide", true);
   await until(
     async () => (await state()).read.includes(firstTitle),
     "打开导读后应记为已读",
@@ -364,7 +370,12 @@ try {
     name: "问题或笔记",
   });
   await newTopic.fill("贝叶斯定理");
-  await visible(selection.getByText(/当前提问 · 贝叶斯/));
+  await visible(selection.getByText(/当前提问 · 贝叶斯/).first());
+  await visible(
+    selection.getByText(
+      /同一条证据，放在两个人群|同一条证据，放在两个不同的人群/,
+    ),
+  );
   await newTopic.fill("小提琴指法");
   await visible(selection.getByText(/暂时没有匹配当前问题/));
   await newTopic.fill(topic);

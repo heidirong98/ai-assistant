@@ -59,9 +59,47 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.credit span {
+  white-space: nowrap;
+}
 
 .unrelated {
   flex-basis: 100%;
   line-height: 1.65;
   text-wrap: pretty;
+}
+
+.angle {
+  grid-column: 1 / -1;
+  color: #4a534f;
+  font-size: 14px;
+  line-height: 1.65;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.compare {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--pine);
+  font-size: 14px;
+  line-height: 1.65;
+  text-decoration: none;
+  padding: 10px 0;
+}
+.compare span:first-child {
+  flex: none;
+  border-radius: 5px;
+  background: var(--soft);
+  padding: 1px 7px;
+}
+.compare svg {
+  vertical-align: -2px;
+}
+.compare:hover span:last-child {
+  text-decoration: underline;
+}
+.compare:focus-visible {
+  outline: 2px solid var(--pine);
 }

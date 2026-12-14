@@ -6,10 +6,16 @@ import css from "./cover.module.css";
 const artBySource: Record<string, number> = {
   "3Blue1Brown": 0,
   arXiv: 4,
-  "中新网 · 财经": 6,
-  "中新网 · 文化": 5,
-  "MIT News": 0,
-  "36氪": 2,
+  美团技术团队: 0,
+  纽约联储研究博客: 6,
+  "MIT News · 研究": 4,
+  "ACL · Jain 与 Wallace": 0,
+  "ACL · Wiegreffe 与 Pinter": 4,
+  "苏轼 · 维基文库": 5,
+  "王安石 · 维基文库": 7,
+  康奈尔大学酒店研究中心: 1,
+  "NBER · 工作论文": 6,
+  "Paul Graham": 3,
 };
 // One small 2 × 4 sheet, indexed in the same order as the built-in readings.
 // Private books keep their subject artwork and never have to leave the device.

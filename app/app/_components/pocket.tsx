@@ -57,6 +57,8 @@ import {
   FeedStatus,
   Original,
   ReaderSource,
+  CompareReading,
+  ReadingAngle,
   Reason,
   useReadings,
 } from "../../readings";
@@ -626,6 +628,7 @@ export function Pocket() {
             {story.body.map((p, i) => (
               <p key={i}>{p}</p>
             ))}
+            <CompareReading article={story} />
             <div className={css.quote}>
               <span className={css.quoteLabel}>思考提示</span>
               {story.ask}
@@ -854,6 +857,7 @@ export function Pocket() {
                             <Emblem img={today.pick.img} size="feature" />
                           }
                         />
+                        <ReadingAngle article={today.pick} />
                       </button>
                       <div className={css.readingCredit}>
                         <Credit article={today.pick} />

@@ -8,13 +8,17 @@ export type StudyFocus = { plan?: Plan; question?: string };
 
 const segmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const filler = new Set(
-  "什么 这个 这些 自己 只有 一个 怎么 怎样 可以 如何 那些 为什么 了解 理解 问题 我想 想要 一下 今天 哪些 为什么 通过 学习 原理 底层 关系 时候 解释 需要 影响 变化 看到 还有 如果 哪个 the for and how you with".split(
+  "什么 这个 这些 自己 只有 一个 怎么 怎样 可以 如何 那些 为什么 了解 理解 问题 我想 想要 一下 今天 哪些 为什么 通过 学习 原理 底层 关系 时候 解释 需要 影响 变化 看到 还有 如果 哪个 个人 提升 可以 实现 知道 数据 结构 能够 意思 提高 方式 方法 需要 事情 问题 改变 重要 不同 为何 认为 结果 影响 以及 那么 时间 场景 the for and how you with".split(
     " ",
   ),
 );
 function words(text: string) {
   const normalized = text
     .toLowerCase()
+    .replace(
+      /(?:数据结构|商业模式|机器学习|深度学习|经济学|宋词|唐诗|神经网络|注意力机制|贝叶斯|时间管理|因果推断|双重差分)/g,
+      (term) => " " + term + " ",
+    )
     .replace(/人工智能/g, " ai ")
     .replace(/大语言模型|大模型/g, " llm ")
     .replace(/transformers/g, "transformer")
@@ -134,71 +138,114 @@ export function pickReadings(
   const focused = signals.some((signal) => signal.primary);
   const unique = new Map<string, Reading>();
   for (const a of all) if (!unique.has(a.title)) unique.set(a.title, a);
-  const ranked = [...unique.values()].map((article) => {
-    const { title, tag, desc, origin } = article;
-    const headline = words(title + " " + (article.keywords ?? ""));
-    const text = words(
-      tag + " " + desc + " " + (!origin ? article.body[0].slice(0, 160) : ""),
-    );
-    let match = 0,
-      reason = "";
-    let related = false;
-    for (const { terms, weight, label, primary } of signals) {
-      const hits = [...terms].filter((t) => headline.has(t) || text.has(t));
-      if (!hits.length) continue;
-      if (primary) related = true;
-      const term = hits.sort(
-        (a, b) =>
-          Number(headline.has(b)) - Number(headline.has(a)) ||
-          b.length - a.length,
-      )[0];
-      const score =
-        weight + Math.min(hits.length, 4) * 6 + (headline.has(term) ? 20 : 0);
-      if (score > match) {
-        match = score;
-        const literal = (title + " " + desc)
-          .match(/[a-zA-Z0-9]+/g)
-          ?.find((w) => w.toLowerCase() === term);
-        reason = label + " · " + (literal || term);
+  // Old, unscreened RSS records stay accessible to their owner but cannot
+  // reach the shelf, even when every word matches or the pool runs out.
+  const ranked = [...unique.values()]
+    .filter(
+      (a) =>
+        !a.origin ||
+        (a.angle &&
+          (a.origin.kind === "导读" || a.origin.selection === "专栏筛选")),
+    )
+    .map((article) => {
+      const { title, tag, desc, origin } = article;
+      const headline = words(title + " " + (article.keywords ?? ""));
+      const text = words(
+        tag + " " + desc + " " + (!origin ? article.body[0].slice(0, 160) : ""),
+      );
+      let match = 0,
+        reason = "";
+      let related = false;
+      for (const { terms, weight, label, primary } of signals) {
+        const hits = [...terms].filter((t) => headline.has(t) || text.has(t));
+        if (!hits.length) continue;
+        if (primary) related = true;
+        const term = hits.sort(
+          (a, b) =>
+            Number(headline.has(b)) - Number(headline.has(a)) ||
+            b.length - a.length,
+        )[0];
+        const score =
+          weight +
+          Math.min(hits.length, 4) * 13 +
+          (headline.has(term) ? 20 : 0);
+        if (score > match) {
+          match = score;
+          const literal = (title + " " + desc)
+            .match(/[a-zA-Z0-9]+/g)
+            ?.find((w) => w.toLowerCase() === term);
+          reason = label + " · " + (literal || term);
+        }
       }
-    }
-    const age = origin
-      ? (Date.parse(day) - Date.parse(origin.date)) / 86400000
-      : Infinity;
-    const fresh = origin?.kind === "摘要" ? Math.max(0, 18 - age * 2) : 0;
-    const fit =
-      pace === 0 ? article.img >= 2 : pace === 2 ? article.img <= 1 : false;
-    const format =
-      preferred && related && preferred === origin?.format ? 20 : 0;
-    const score =
-      match + format + fresh + (fit ? 6 : 0) + dailyOrder(day, title) * 9;
-    const tier = passed.has(title)
-      ? 3
-      : read.has(title)
-        ? 2
-        : recent.has(title)
-          ? 1
-          : 0;
-    return { article, score, reason, tier, unrelated: focused && !related };
-  });
+      const age =
+        origin?.kind === "摘要"
+          ? (Date.parse(day) - Date.parse(origin.date)) / 86400000
+          : Infinity;
+      const fresh = origin?.kind === "摘要" ? Math.max(0, 2 - age) : 0;
+      const fit =
+        pace === 0 ? article.img >= 2 : pace === 2 ? article.img <= 1 : false;
+      const format =
+        preferred && related && preferred === origin?.format ? 20 : 0;
+      const score =
+        match + format + fresh + (fit ? 4 : 0) + dailyOrder(day, title) * 9;
+      const tier = passed.has(title)
+        ? 3
+        : read.has(title)
+          ? 2
+          : recent.has(title)
+            ? 1
+            : 0;
+      return { article, score, reason, tier, unrelated: focused && !related };
+    });
   const picks: Picked[] = [];
+  const hasSources = all.some((a) => !!a.origin);
+  const pool = ranked.filter(
+    (r) => r.article.origin || !hasSources || r.reason,
+  );
+  const bestTier = pool.reduce((best, r) => Math.min(best, r.tier), Infinity);
   const used = new Set<string>();
-  while (picks.length < count && ranked.length) {
+  while (picks.length < count && pool.length) {
     const explore = picks.length === 2;
+    const first = picks[0]?.article;
     // Prefer a fresh perspective in the last slot. Never reach back into
     // the previous batch while there are enough alternatives.
     function priority(r: (typeof ranked)[number]) {
       const { title, tag } = r.article;
       if (r.tier === 3) return -passed.get(title)!;
-      const score = explore && r.reason ? 0 : r.score;
+      const score =
+        explore && first
+          ? r.reason
+            ? 0
+            : dailyOrder(day + first.title, title) * 10
+          : r.score;
+      const editorial =
+        !picks.length && r.article.origin?.kind === "导读" && !r.reason
+          ? 10
+          : 0;
+      const sameSite =
+        r.article.origin &&
+        picks.some((p) => p.article.origin?.site === r.article.origin?.site);
       return (
-        score -
-        (used.has(tag) ? (explore ? 300 : 18) : 0) +
+        score +
+        editorial -
+        (used.has(tag) ? (explore ? 300 : 18) : 0) -
+        (sameSite ? 12 : 0) +
         (recent.get(title) ?? 0) * 0.05
       );
     }
-    ranked.sort((a, b) => a.tier - b.tier || priority(b) - priority(a));
-    const { article, reason, tier, unrelated } = ranked.shift()!;
+    pool.sort((a, b) => a.tier - b.tier || priority(b) - priority(a));
+    // Do not pad a fresh set with old stories or repeat the same argument.
+    const next = pool.find(
+      (r) =>
+        !picks.some(
+          (p) =>
+            (p.article.angle && p.article.angle === r.article.angle) ||
+            (p.article.origin?.selection && r.article.origin?.selection),
+        ),
+    );
+    if (!next || next.tier !== bestTier) break;
+    pool.splice(pool.indexOf(next), 1);
+    const { article, reason, tier, unrelated } = next;
     const label =
       reason ||
       (article.customId
@@ -206,10 +253,10 @@ export function pickReadings(
         : explore
           ? "换个视角"
           : article.origin?.kind === "摘要"
-            ? "看看近期动态"
-            : "从这个主题读起") +
+            ? "专栏选读"
+            : "值得细读") +
         " · " +
-        article.tag;
+        (article.origin?.format ?? article.tag);
     picks.push({
       article,
       unrelated,

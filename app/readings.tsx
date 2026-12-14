@@ -5,7 +5,12 @@ import { ArrowUpRight } from "lucide-react";
 import { articles } from "../lib/content";
 import { dailyPlan } from "../lib/daily";
 import { beijingDay } from "../lib/reflections.mjs";
-import { catalog, type Feed, type Reading } from "../lib/reading-catalog";
+import {
+  catalog,
+  companion,
+  type Feed,
+  type Reading,
+} from "../lib/reading-catalog";
 import { pickReadings, type Picked } from "../lib/reading-picks";
 import type { State } from "../lib/state";
 import type { Session } from "./use-tutor";
@@ -140,7 +145,7 @@ export function FeedStatus({ shelf }: { shelf: Shelf }) {
       <details>
         <summary>
           {loading
-            ? "正在更新选读…"
+            ? "正在筛选专栏文章…"
             : error
               ? "更新失败，保留现有选读"
               : !feed.sources.length
@@ -148,11 +153,13 @@ export function FeedStatus({ shelf }: { shelf: Shelf }) {
                 : !updated
                   ? "订阅暂不可用，保留现有选读"
                   : failed
-                    ? `今天已更新 ${updated} / ${feed.sources.length} 个来源`
-                    : `今天已更新 ${updated} 个来源`}
+                    ? `已检查 ${updated} / ${feed.sources.length} 个专栏`
+                    : `怎么选的 · 已检查 ${updated} 个专栏`}
         </summary>
         <div className={css.explain}>
-          {!!feed.sources.length && "每天首次打开书房时检查公开订阅。"}
+          导读选自原论文、作者随笔和经典原文。
+          {!!feed.sources.length &&
+            "订阅文章按正文中的对照、数据来源和实验结果等线索自动筛选，每组最多一篇。检查过的专栏可能没有合适的新文章。"}
           按学习进度、提问、笔记和收藏在本机匹配，优先选未读和近 7
           天没推荐过的文章。选读不会把这些记录发给订阅网站或模型。
           {feed.sources.map((source) => (
@@ -214,15 +221,49 @@ export function Credit({ article }: { article: Reading }) {
   const o = article.origin;
   return (
     <span className={css.credit}>
-      {o
-        ? o.site + " · " + o.date
-        : article.customId
-          ? "私人藏书" +
-            (article.added
-              ? " · " + beijingDay(new Date(article.added)) + " 收入"
-              : "")
-          : "知行短读"}
+      {o ? (
+        <>
+          {o.site} · <span>{o.date}</span>
+        </>
+      ) : article.customId ? (
+        <>
+          私人藏书
+          {!!article.added && (
+            <>
+              {" "}
+              · <span>{beijingDay(new Date(article.added))} 收入</span>
+            </>
+          )}
+        </>
+      ) : (
+        "知行短读"
+      )}
     </span>
+  );
+}
+
+export function ReadingAngle({ article }: { article: Reading }) {
+  const angle =
+    article.angle || (article.customId ? article.desc : article.ask);
+  return angle ? <span className={css.angle}>{angle}</span> : null;
+}
+
+export function CompareReading({ article }: { article: Reading }) {
+  const other = companion(article);
+  if (!other?.origin) return null;
+  return (
+    <a
+      className={css.compare}
+      target="_blank"
+      rel="noopener noreferrer"
+      href={other.origin.url}
+    >
+      <span>对照读</span>
+      <span>
+        {other.title}
+        <ArrowUpRight size={15} />
+      </span>
+    </a>
   );
 }
 
@@ -260,7 +301,9 @@ export function ReaderSource({ article }: { article: Reading }) {
             {o.kind === "导读"
               ? "知行导读"
               : article.body.length
-                ? "原站摘要"
+                ? o.selection
+                  ? "专栏自动筛选 · 原站摘要"
+                  : "原站摘要"
                 : "原站标题"}
           </span>
           <Original article={article} />

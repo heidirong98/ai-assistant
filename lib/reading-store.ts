@@ -22,8 +22,11 @@ export function readingStore(
   const info = db.prepare(
     "SELECT updated,attempted FROM reading_source WHERE site=?",
   );
-  const save = db.prepare("INSERT OR IGNORE INTO reading_item VALUES(?,?,?,?)");
-  const touch = db.prepare("UPDATE reading_item SET fetched=? WHERE url=?");
+  // Refresh the selection metadata on existing URLs, preserving title-based
+  // bookmarks even when an upstream headline changes.
+  const save = db.prepare(`INSERT OR IGNORE INTO reading_item VALUES(?,?,?,?)
+    ON CONFLICT(url) DO UPDATE SET fetched=excluded.fetched,
+    body=json_set(excluded.body,'$.title',reading_item.title)`);
   const mark = db.prepare("INSERT OR REPLACE INTO reading_seen VALUES(?,?)");
   const dayMs = 86400000;
   function has(title: string, state: State) {
@@ -64,8 +67,9 @@ export function readingStore(
             time - Number(old.attempted) < 15 * 60000)
         )
           return;
-        const items = await load(source, time).catch(() => []);
-        if (!items.length) {
+        const items = await load(source, time).catch(() => null);
+        // A successful check may legitimately find nothing worth adding.
+        if (!items) {
           db.prepare(
             "INSERT INTO reading_source VALUES(?,'',?) ON CONFLICT(site) DO UPDATE SET attempted=excluded.attempted",
           ).run(site, time);
@@ -76,7 +80,6 @@ export function readingStore(
           for (const a of items) {
             const url = a.origin!.url;
             save.run(a.title, url, JSON.stringify(a), time);
-            touch.run(time, url);
           }
           db.prepare("INSERT OR REPLACE INTO reading_source VALUES(?,?,?)").run(
             site,
