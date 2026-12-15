@@ -775,6 +775,16 @@ button.panorama:focus-visible {
   white-space: pre-wrap;
   font-size: 16px;
 }
+.tutor h2.longQuestion {
+  display: block;
+  font: 400 16px/1.75 var(--serif);
+  letter-spacing: normal;
+  margin: 12px 0 20px;
+}
+.tutor h2.longQuestion:focus-visible {
+  outline: none;
+  box-shadow: -10px 0 var(--rice), -13px 0 var(--pine);
+}
 .tutor label,
 .tutor small {
   display: block;

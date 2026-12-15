@@ -19,6 +19,11 @@ let calls = 0;
 const assignment = "散会前，请接手的人说一下第一版什么时候可以一起看。";
 const updated = "原来双方都在等，下一步要明确谁先动笔。";
 const rooms = "房间卖得更多，收入怎么少了？";
+const longQuestion =
+  "我想弄清楚，为什么卖出更多房间以后收入还会下降？" +
+  "如果周末房价降低，预订量增加，还要考虑每个渠道不同的佣金、取消率和早餐成本。".repeat(
+    7,
+  );
 const topicB = "上台时一紧张，脑子里就一片空白";
 const teaching = [];
 const planSteps = [
@@ -101,7 +106,7 @@ function lessonReply({ action, q, material }) {
       ],
       quiz: "两个渠道佣金不同时，如何核对实际收益？",
     };
-  if (q === rooms)
+  if (q === rooms || q === longQuestion)
     return {
       answer:
         "降价的幅度超过了销量增长带来的收益。原来 80 间每间 400 元，共 32000 元。现在 90 间每间 350 元，共 31500 元，多卖 10 间仍少收 500 元。",
@@ -1369,6 +1374,25 @@ try {
   assert.doesNotMatch(teaching.at(-1).material, /贝叶斯|量价|非财务/);
   assert.equal(await lesson.getByText(/我的学习路径/).count(), 0);
   await classroom.close();
+  for (const width of [1280, 320]) {
+    const page = await ctx.newPage();
+    await page.setViewportSize({ width, height: 810 });
+    await page.goto(width === 320 ? "/app" : "/");
+    const area = letter(page);
+    await button(area, "我想提问").click();
+    await area.getByRole("textbox", { name: "问题或笔记" }).fill(longQuestion);
+    await button(area, "请小橘讲解").click();
+    const title = area.locator("h2").filter({ hasText: longQuestion });
+    await visible(title);
+    await title.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await shot(page, "long-question-" + width);
+    assert.equal(await title.textContent(), longQuestion);
+    assert.equal(
+      await title.evaluate((el) => getComputedStyle(el).fontSize),
+      "16px",
+    );
+    await page.close();
+  }
   const advancedClass = await ctx.newPage();
   await advancedClass.setViewportSize({ width: 320, height: 568 });
   await advancedClass.goto("/app");

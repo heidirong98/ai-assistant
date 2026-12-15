@@ -128,6 +128,8 @@ export function Tutor({
     : activity
       ? selected?.title
       : undefined;
+  const title = activityTitle || turn?.question || "今天想弄懂什么？";
+  const longTitle = title.length > 36 || title.includes("\n");
   const savedQuestion =
     !turn &&
     (current.original === text || recent.some((n) => n.body === text.trim()));
@@ -296,8 +298,12 @@ export function Tutor({
             ))}
           </details>
         )}
-        <h2 ref={heading} tabIndex={-1}>
-          {activityTitle || turn?.question || "今天想弄懂什么？"}
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className={longTitle ? ui.longQuestion : undefined}
+        >
+          {title}
         </h2>
         {explained && <RichAnswer text={turn.answer} />}
         {explained && plan && !current.paused && (
