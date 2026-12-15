@@ -13,6 +13,7 @@ export type AgentRun = {
   calls: number;
   steps: AgentStep[];
   memory?: MemoryDraft;
+  memoryClosed?: boolean;
   proposal?: FollowupDraft;
 };
 
@@ -64,6 +65,7 @@ export function validRun(a: AgentRun) {
     a.steps.every(
       (step) => step && text(step.label, 36) && text(step.detail, 240),
     ) &&
+    (a.memoryClosed === undefined || typeof a.memoryClosed === "boolean") &&
     (a.memory === undefined || validMemory(a.memory)) &&
     (a.proposal === undefined || validDraft(a.proposal))
   );

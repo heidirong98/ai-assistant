@@ -53,6 +53,7 @@ import {
   Hourglass,
 } from "lucide-react";
 import { discussionTurn, noteArticle, excerpt } from "../lib/discussion";
+import { MemoryCenter } from "./memory-center";
 import { Discussion, Recall } from "./discussion";
 import { Assistant } from "./assistant";
 import { DueFollowups } from "./assistant-followups";
@@ -98,7 +99,16 @@ import {
   type Note,
 } from "../lib/state";
 
-const pages = ["今日", "感知", "学习", "思考", "成长", "知行助手", "设置"];
+const pages = [
+  "今日",
+  "感知",
+  "学习",
+  "思考",
+  "成长",
+  "知行助手",
+  "设置",
+  "记忆中心",
+];
 const icons = [
   Sun,
   Compass,
@@ -107,6 +117,7 @@ const icons = [
   ChartNoAxesColumn,
   Sparkles,
   Settings2,
+  Brain,
 ];
 const paceIcons = [Leaf, BookOpen, Mountain];
 const kinds = ["问题", "观点", "复盘", "诗文", "节奏", "随想"];
@@ -316,8 +327,14 @@ function Study({ username }: { username: string }) {
   useEffect(() => {
     setNow(new Date());
     const handleHash = () => {
-      if (location.hash === "#model" || location.hash === "#assistant") {
-        setPage(location.hash === "#model" ? 6 : 5);
+      if (
+        location.hash === "#memory" ||
+        location.hash === "#model" ||
+        location.hash === "#assistant"
+      ) {
+        setPage(
+          location.hash === "#memory" ? 7 : location.hash === "#model" ? 6 : 5,
+        );
         setQuick(false);
         setPreviewCourtyard(false);
         setMobile(false);
@@ -439,10 +456,12 @@ function Study({ username }: { username: string }) {
 
   function go(i: number) {
     if (
+      (location.hash === "#memory" && i !== 7) ||
       (location.hash === "#model" && i !== 6) ||
       (location.hash === "#assistant" && i !== 5)
     )
       history.replaceState(null, "", location.pathname + location.search);
+    if (i === 7) history.replaceState(null, "", "#memory");
     if (i === 5 && page !== 5) setQuick(false);
     if (i !== 5 || (page === 5 && returnTo?.thought)) returnFrom(undefined);
     setPage(i);
@@ -653,6 +672,7 @@ function Study({ username }: { username: string }) {
       kind: draft.kind,
       body: draft.body.trim(),
       source: draft.source,
+      memoryCorrected: prev?.memoryCorrected,
       study: !wantPublic && draft.kind === "随想" ? prev?.study : undefined,
       followUpId: prev?.followUpId ?? draft.followUpId,
       checkOn: prev?.checkOn,
@@ -1295,7 +1315,8 @@ function Study({ username }: { username: string }) {
           <Brand />
         </button>
         <nav>
-          {pages.slice(0, 6).map((x, i) => {
+          {pages.map((x, i) => {
+            if (i === 6) return null;
             const I = icons[i];
             return (
               <button
@@ -1865,6 +1886,7 @@ function Study({ username }: { username: string }) {
             </>
           )}
 
+          {page === 7 && <MemoryCenter refresh={refresh} />}
           {page === 6 && (
             <div className="stack">
               {modelConfig && (

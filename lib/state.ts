@@ -7,6 +7,7 @@ import { safeWebUrl, validRun, type AgentRun } from "./followups";
 export const SETTLE_MS = 12 * 60 * 60 * 1000;
 
 export type Note = {
+  memoryCorrected?: boolean;
   study?: StudyPlan;
   id: string;
   kind: string;
@@ -198,6 +199,8 @@ export function valid(v: unknown): v is State {
         str(n.id) &&
         (n.study === undefined ||
           (n.kind === "随想" && !n.public && validStudy(n.study))) &&
+        (n.memoryCorrected === undefined ||
+          typeof n.memoryCorrected === "boolean") &&
         str(n.body, 12000) &&
         str(n.source) &&
         optStr(n.followUpId) &&

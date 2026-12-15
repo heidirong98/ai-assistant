@@ -244,6 +244,8 @@ try {
     ["growth", "GET"],
     ["growth", "POST"],
     ["chat", "POST"],
+    ["memory", "GET"],
+    ["memory", "POST"],
     ["assistant", "GET"],
     ["assistant", "POST"],
     ["mobile", "GET"],
@@ -957,6 +959,25 @@ try {
   assert.equal(translatedInput.messages[1].content, passage.text);
   assert.doesNotMatch(calls.at(-1).body, /不外传的记录|私密目标|酒店|随身书房/);
   assert.equal((await api("state")).state.rev, beforeProbe);
+  const beforeMemory = calls.length;
+  const memories = await api("memory");
+  const memoryChange = {
+    action: "add",
+    id: "",
+    rev: memories.rev,
+    cursor: memories.cursor,
+    kind: "学习偏好",
+    text: "记忆中心私密样例",
+  };
+  const savedMemory = await api("memory", memoryChange);
+  assert.equal(savedMemory.saved[0].text, memoryChange.text);
+  await api("memory", memoryChange, 409);
+  await api("memory", {
+    action: "forget",
+    id: savedMemory.saved[0].id,
+    rev: savedMemory.rev,
+  });
+  assert.equal(calls.length, beforeMemory);
   console.log(
     "PASS: confirmed translation only sends the selected passage and leaves the book unchanged",
   );

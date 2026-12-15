@@ -91,7 +91,11 @@ export function growthPrompt(
     ...feedback.slice(0, 2).map((n) => "note:" + n.id),
     ...practice.map((p) => p.note),
     ...rankedMemories(goal + " " + related, state.notes)
-      .filter((r) => r.score && r.note.body.startsWith("【能力练习】"))
+      .filter(
+        (r) =>
+          r.score &&
+          (r.note.memoryCorrected || r.note.body.startsWith("【能力练习】")),
+      )
       .slice(0, 1)
       .map((r) => "note:" + r.note.id),
   ];

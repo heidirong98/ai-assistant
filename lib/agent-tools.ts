@@ -321,12 +321,20 @@ export function agentTools(
           if (typeof query !== "string" || !query.trim() || query.length > 120)
             return;
           const rows = rankedMemories(query, scope.notes);
-          const hits = rows.filter((r) => r.score);
+          const hits = rows
+            .filter((r) => r.score)
+            .sort(
+              (a, b) =>
+                Number(!!b.note.memoryCorrected) -
+                Number(!!a.note.memoryCorrected),
+            );
           return found(
             hits.slice(0, 5).map(({ note }) => ({
               id: "note:" + note.id,
               kind: "思考" as const,
-              title: "小橘记忆 · " + note.body.slice(0, 24),
+              title:
+                (note.memoryCorrected ? "本人已纠正 · " : "小橘记忆 · ") +
+                note.body.slice(0, 24),
               excerpt: note.body.slice(0, 600),
             })),
           );

@@ -167,11 +167,11 @@ export function RunDetails({
       {manual && " "}
       <MemoryCard
         turnId={agent.id}
-        draft={agent.memory ?? fallback}
+        draft={agent.memoryClosed ? undefined : (agent.memory ?? fallback)}
         notes={notes}
         save={save}
         busy={busy}
-        manual={manual}
+        manual={manual && !agent.memoryClosed}
       />
       {!!agent?.steps.length && (
         <details className={ui.trace}>

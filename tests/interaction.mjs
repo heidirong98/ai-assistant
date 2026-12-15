@@ -116,6 +116,7 @@ function lessonReply({ action, q, material }) {
   return { answer: "没有对应的测试数据。" };
 }
 
+const reviews = [];
 const discussions = [];
 const structured = [
   "测试回答，先选择合适的方法。**先弄清目标和限制，再选解题工具。**这一步决定了后面需要什么材料。比如给几家店排送货路线，得先看每家店的收货时间和路程。",
@@ -144,6 +145,14 @@ const provider = createServer(async (req, res) => {
   for await (const chunk of req) json += chunk;
   const { messages } = JSON.parse(json);
   let content = "模型连接正常";
+  if (messages[0].content.includes("正在与用户核对你对他的理解")) {
+    reviews.push(JSON.parse(messages[1].content));
+    content = JSON.stringify({
+      understanding: "你希望先区分使用者与付款人。",
+      uncertain: "这也适用于软件订阅吗？",
+      refs: [1],
+    });
+  }
   if (messages[0].content.includes("正在和用户讨论一条笔记")) {
     const data = JSON.parse(messages[1].content);
     if (data.question === "记住我想练习的能力" && messages.length === 2) {
@@ -1200,6 +1209,7 @@ try {
     await button(phone, "发送追问").click();
     const confirm = button(phone, "确认记住");
     await visible(confirm);
+    await until(() => confirm.isEnabled(), "等本轮成功发送后核对权限");
     assert.equal(await permission.isChecked(), false);
     assert.equal(
       (await state()).notes.some((n) => n.source === "小橘记忆"),
@@ -1235,6 +1245,111 @@ try {
     assert.equal(scoped.recent.length, 3);
     assert.ok(scoped.recent.every((m) => m.agent.thoughtId === noteA.id));
     assert.equal((await api("assistant")).recent.length, 0);
+    const now = await state();
+    const suggested = {
+      ...legacy,
+      question: "以后怎么学习？",
+      agent: {
+        ...legacy.agent,
+        id: "00000000-0000-4000-b000-111111111112",
+        memory: { kind: "学习偏好", text: "先给我反例。" },
+      },
+    };
+    await seedDiscussion(now.notes, [suggested, ...now.chat]);
+    const centerPage = await ctx.newPage();
+    await centerPage.setViewportSize({ width: 1280, height: 810 });
+    await centerPage.goto("/");
+    await button(centerPage, "记忆中心").click();
+    const center = centerPage.getByRole("region", { name: "记忆中心" });
+    await visible(button(center, "待确认 1"));
+    await visible(center.getByText(/先问谁付费，再核对成本/).last());
+    assert.equal(reviews.length, 0);
+    await shot(centerPage, "memory-home");
+    await button(center, "能力图谱").click();
+    await button(center, "纠正").focus();
+    await centerPage.keyboard.press("Enter");
+    const correction = center.getByRole("textbox", { name: /希望小橘/ });
+    await correction.fill("先区分使用者和付费者。");
+    await centerPage.route("**/api/memory", (route) => route.abort(), {
+      times: 1,
+    });
+    await button(center, "保存纠正").click();
+    await visible(center.getByRole("alert"));
+    assert.equal(await correction.inputValue(), "先区分使用者和付费者。");
+    await button(center, "保存纠正").click();
+    await visible(center.getByText(/已纠正，以后/));
+    await center.getByText("小橘怎么理解我？").click();
+    await center.getByRole("checkbox", { name: /先区分使用者/ }).check();
+    await button(center, "发送所选记忆（1）").click();
+    await visible(center.getByText("这也适用于软件订阅吗？"));
+    assert.deepEqual(reviews, [
+      [
+        {
+          ref: 1,
+          kind: "能力练习",
+          text: "先区分使用者和付费者。",
+          corrected: true,
+        },
+      ],
+    ]);
+    await shot(centerPage, "memory-review");
+    await button(center, "写下我的纠正").click();
+    await correction.fill("订阅时我还会比较替代方案。");
+    await button(center, "确认记住").click();
+    await visible(center.getByText("已记住。"));
+    await button(center, "待确认 1").click();
+    await button(center, "核对并记住").click();
+    await button(center, "确认记住").click();
+    await visible(center.getByText(/已确认，已加入/));
+    await button(center, "关于我").click();
+    await visible(center.getByText("先给我反例。", { exact: true }));
+    const pocket = await ctx.newPage();
+    await pocket.setViewportSize({ width: 320, height: 710 });
+    await pocket.goto("/app/growth");
+    await button(pocket, "记忆中心").click();
+    await visible(button(pocket, "添加记忆"));
+    await shot(pocket, "memory-phone");
+    await button(pocket, "能力图谱").click();
+    await button(pocket, "纠正").click();
+    await visible(button(pocket, "保存纠正"));
+    await shot(pocket, "memory-edit");
+    assert.ok(
+      (await pocket.getByRole("combobox", { name: "记忆分类" }).boundingBox())
+        .height >= 44,
+    );
+    const correctionButton = await button(pocket, "保存纠正").boundingBox();
+    assert.ok(
+      correctionButton.y >= 0 &&
+        correctionButton.y + correctionButton.height <=
+          (await pocket.getByRole("navigation").boundingBox()).y,
+      "编辑时保存按钮不被底栏遮挡",
+    );
+    await button(pocket, "取消").click();
+    await button(pocket, "忘记").click();
+    await button(pocket, "确认忘记").click();
+    await visible(pocket.getByText("已从长期记忆移除。"));
+    await button(center, "纠正").first().click();
+    await correction.fill("保留跨端草稿");
+    await button(center, "保存纠正").click();
+    await visible(button(center, "重新读取"));
+    await button(center, "重新读取").click();
+    await visible(center.getByText("保留跨端草稿"));
+    assert.equal((await api("memory")).saved.length, 2);
+    await button(pocket, "待确认").click();
+    await visible(pocket.getByText("没有待确认的建议。", { exact: true }));
+    await button(pocket, "添加记忆").click();
+    await pocket
+      .getByRole("combobox", { name: "记忆分类" })
+      .selectOption("我的优势");
+    await pocket
+      .getByRole("textbox", { name: /希望小橘/ })
+      .fill("能清楚说明选择的依据。".repeat(32));
+    await button(pocket, "确认记住").click();
+    await visible(pocket.getByText("已记住。", { exact: true }));
+    await button(pocket, "能力图谱").click();
+    await shot(pocket, "memory-long");
+    await pocket.close();
+    await centerPage.close();
     await seedDiscussion(previous.notes, previous.chat);
   }
   const classroom = await ctx.newPage();

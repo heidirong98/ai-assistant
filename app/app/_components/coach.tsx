@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { MemoryCenter } from "../../memory-center";
 import { RichAnswer } from "../../rich-answer";
 import {
   ArrowRight,
@@ -464,6 +465,7 @@ function Practice({
 }
 
 export type GrowthView = {
+  memory?: boolean;
   trail?: boolean;
   assistant?: boolean;
   id?: string;
@@ -599,6 +601,13 @@ export function GrowthCoach(props: CoachProps) {
   function archive() {
     change({ ...view, archive: true });
   }
+  if (view.memory)
+    return (
+      <MemoryCenter
+        refresh={book.refresh}
+        back={() => change({ ...view, memory: false })}
+      />
+    );
   if (view.importing)
     return (
       <ImportReflections
@@ -626,6 +635,12 @@ export function GrowthCoach(props: CoachProps) {
     <div className={ui.journal}>
       <div className={css.split}>
         <h1>成长</h1>
+        <button
+          className={css.link}
+          onClick={() => change({ ...view, memory: true })}
+        >
+          记忆中心
+        </button>
         <button
           className={css.link}
           onClick={() => change({ ...view, importing: true })}
